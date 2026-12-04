@@ -37,6 +37,11 @@
             showFatal('会话标识不匹配，请从 exp0_CLT 首页重新开始。');
             return;
         }
+        if (!s.tasks[s.order[0]].verifiedComplete ||
+            s.tasks[s.order[0]].trialCount !== M.expectedTrials(s)) {
+            showFatal('第一个任务未完成，请联系主试。');
+            return;
+        }
         const nextTask = s.order[1];
         if (!nextTask) { global.location.href = M.buildDoneUrl(s.sessionId); return; }
         const nextUrl = M.buildTaskUrl(nextTask, 2, s.sessionId);
@@ -77,7 +82,7 @@
         // 调试组：与 block 间休息一致，倒计时未结束也可按 SPACE 跳过。
         function onKeyDown(e) {
             const isSpace = e.code === 'Space' || e.key === ' ' || e.keyCode === 32;
-            if (!isSpace) return;
+            if (!isSpace || e.repeat) return;
             if (e.preventDefault) e.preventDefault();
             if (debug || countdownDone) goNext();
         }

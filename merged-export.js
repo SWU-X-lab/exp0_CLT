@@ -63,8 +63,11 @@
     }
     async function run() {
         const s = M.readSession();
-        if (!s) { status('done-local-status', '本地 Excel：找不到实验会话。'); return; }
-        if (!s.order.every(t => s.tasks[t].done && s.tasks[t].workbookB64)) {
+        if (!s || s.sessionId !== new URLSearchParams(global.location.search).get('sid')) {
+            status('done-local-status', '本地 Excel：找不到本次实验会话。');
+            return;
+        }
+        if (!s.order.every(t => s.tasks[t].done && s.tasks[t].verifiedComplete && s.tasks[t].trialCount === M.expectedTrials(s) && s.tasks[t].workbookB64)) {
             status('done-local-status', '本地 Excel：两个任务的数据未集齐，无法合并。');
             status('done-cloud-status', '云端保存：未执行。');
             return;
