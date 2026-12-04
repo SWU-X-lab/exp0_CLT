@@ -15,6 +15,7 @@
         byId('shell-order-hint').textContent = mode + ' 两任务间休息 30 秒，最后合并下载一个 Excel。';
     }
     function start(debug) {
+        if (M.jatosMode() && (!M.jatosBridge() || M.readSession())) return;
         const group = selectedGroup();
         if (!debug && !byId('setup-form').reportValidity()) return;
         if (debug && byId('debug-code').value.trim() !== '00000') {
@@ -36,6 +37,38 @@
         }
         global.location.href = M.buildTaskUrl(session.order[0], 1, session.sessionId);
     }
+    function showJatosRecovery() {
+        if (!M.jatosMode()) return false;
+        if (!M.jatosBridge()) {
+            byId('setup-form').classList.add('hidden');
+            byId('debug-entry').classList.add('hidden');
+            byId('shell-order-hint').classList.add('hidden');
+            byId('setup-status').textContent = '无法找到有效 JATOS 会话。请从研究运行链接重新打开，不要直接访问任务页面。';
+            return true;
+        }
+        const s = M.readSession();
+        if (!s) return false;
+        byId('setup-form').classList.add('hidden');
+        byId('debug-entry').classList.add('hidden');
+        byId('shell-order-hint').classList.add('hidden');
+        byId('jatos-resume').classList.remove('hidden');
+        byId('jatos-resume-info').textContent = '已找到本次实验（' + s.subjectID +
+            '）。已完成的任务保留；未完成的任务从该任务指导语重新开始。';
+        byId('jatos-resume-start').addEventListener('click', () => {
+            const session = M.readSession();
+            if (!session || session.sessionId !== s.sessionId) return;
+            const [first, second] = session.order;
+            if (session.tasks[second].verifiedComplete && session.tasks[first].verifiedComplete) {
+                global.location.href = M.buildDoneUrl(session.sessionId);
+            } else if (session.tasks[first].verifiedComplete) {
+                global.location.href = session.betweenTasksRested
+                    ? M.buildTaskUrl(second, 2, session.sessionId) : M.buildRestUrl(session.sessionId);
+            } else {
+                global.location.href = M.buildTaskUrl(first, 1, session.sessionId);
+            }
+        });
+        return true;
+    }
     function init() {
         if (new URLSearchParams(global.location.search).get('phase') === 'done') {
             byId('setup-phase').classList.add('hidden');
@@ -43,6 +76,7 @@
             global.CDTMergedExport.run();
             return;
         }
+        if (showJatosRecovery()) return;
         byId('subGroup').addEventListener('change', refreshHint);
         byId('setup-form').addEventListener('submit', event => {
             event.preventDefault();

@@ -21,37 +21,82 @@
         return global.crypto && global.crypto.randomUUID ? global.crypto.randomUUID()
             : 'exp0clt-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
     }
+    function jatosMode() { return query().get('jatos') === '1'; }
+    function jatosBridge() {
+        if (!jatosMode()) return null;
+        try {
+            if (!global.parent || global.parent === global) return null;
+            const bridge = global.parent.Exp0Jatos;
+            if (bridge?.context && typeof bridge.finalize === 'function') return bridge;
+        } catch (_) { /* A different-origin frame cannot enter JATOS mode. */ }
+        return null;
+    }
+    function jatosBinding() {
+        const context = jatosBridge()?.context;
+        if (!context || !/^\d+$/.test(context.studyResultId) ||
+            !/^\d+$/.test(context.componentResultId)) return null;
+        return { studyResultId: context.studyResultId, componentResultId: context.componentResultId };
+    }
+    function storageScope() {
+        if (!jatosMode()) return { storage: global.localStorage, key: SESSION_KEY, binding: null };
+        const binding = jatosBinding();
+        return binding && {
+            storage: global.sessionStorage,
+            key: SESSION_KEY + ':JATOS:' + binding.studyResultId + ':' + binding.componentResultId,
+            binding
+        };
+    }
+    function matchesBinding(s, binding) {
+        return (!s?.jatos && !binding) ||
+            Boolean(binding && s?.jatos?.studyResultId === binding.studyResultId &&
+                s?.jatos?.componentResultId === binding.componentResultId);
+    }
+    function modeParam() { return jatosMode() ? '&jatos=1' : ''; }
     function blankTask() { return { done: false, workbookB64: '', fileName: '', trialCount: 0, finishedAt: '', interruptionReason: '', verifiedComplete: false }; }
     function createSession(opts) {
         const o = opts || {};
         const group = groupNumber(o.group);
         const debugMode = !!o.debugMode || group === 0;
         const assignedGroup = groupNumber(o.assignedGroup || group);
-    return { version: 1, sessionId: makeId(), group,
-        debugMode, assignedGroup,
-        subjectID: o.subjectID || (debugMode ? '00000' : generateSubjectID(group)),
-        participantCode: String(o.participantCode || '').trim(),
-        order: Array.isArray(o.order) ? o.order : orderForGroup(debugMode ? assignedGroup : group),
-        tasks: { traditional: blankTask(), compare: blankTask() }, createdAt: new Date().toISOString() };
+        const jatos = jatosBinding();
+        if (jatosMode() && !jatos) throw new Error('有效的 JATOS 会话尚未建立。');
+        return {
+            version: 1, sessionId: makeId(), group, jatos, debugMode, assignedGroup,
+            subjectID: o.subjectID || (debugMode ? '00000' : generateSubjectID(group)),
+            participantCode: String(o.participantCode || '').trim(),
+            order: Array.isArray(o.order) ? o.order : orderForGroup(debugMode ? assignedGroup : group),
+            tasks: { traditional: blankTask(), compare: blankTask() },
+            betweenTasksRested: false,
+            createdAt: new Date().toISOString()
+        };
     }
     function readSession() {
         try {
-            const s = JSON.parse(global.localStorage.getItem(SESSION_KEY) || 'null');
-            return s && s.version === 1 && s.tasks && Array.isArray(s.order) ? s : null;
+            const scope = storageScope();
+            if (!scope) return null;
+            const s = JSON.parse(scope.storage.getItem(scope.key) || 'null');
+            return s && s.version === 1 && s.tasks && Array.isArray(s.order) && matchesBinding(s, scope.binding) ? s : null;
         } catch (_) { return null; }
     }
-    function writeSession(s) { global.localStorage.setItem(SESSION_KEY, JSON.stringify(s)); }
-    function clearSession() { try { global.localStorage.removeItem(SESSION_KEY); } catch (_) {} }
+    function writeSession(s) {
+        const scope = storageScope();
+        if (!scope || !matchesBinding(s, scope.binding)) throw new Error('实验会话与 JATOS 运行不一致。');
+        scope.storage.setItem(scope.key, JSON.stringify(s));
+    }
+    function clearSession() {
+        try { const scope = storageScope(); if (scope) scope.storage.removeItem(scope.key); }
+        catch (_) { /* Best effort during successful cleanup. */ }
+    }
     function query() { return new URLSearchParams((global.location && global.location.search) || ''); }
     function pagePrefix() { return /\/(traditional|compare)\/[^/]*$/.test((global.location || {}).pathname || '') ? '../' : ''; }
     function currentTask() { const t = query().get('task'); return TASKS[t] ? t : null; }
     function buildTaskUrl(task, pos, sid) {
         const t = TASKS[task];
         if (!t) throw new Error('未知 CLT 任务：' + task);
-        return pagePrefix() + t.dir + '/index.html?merged=1&task=' + task + '&pos=' + pos + '&sid=' + encodeURIComponent(sid);
+        return pagePrefix() + t.dir + '/index.html?merged=1&task=' + task + '&pos=' + pos + '&sid=' + encodeURIComponent(sid) + modeParam();
     }
-    function buildRestUrl(sid) { return pagePrefix() + 'between-rest.html?sid=' + encodeURIComponent(sid); }
-    function buildDoneUrl(sid) { return pagePrefix() + 'index.html?phase=done&sid=' + encodeURIComponent(sid); }
+    function buildRestUrl(sid) { return pagePrefix() + 'between-rest.html?sid=' + encodeURIComponent(sid) + modeParam(); }
+    function buildDoneUrl(sid) { return pagePrefix() + 'index.html?phase=done&sid=' + encodeURIComponent(sid) + modeParam(); }
     function isMerged() {
         const s = readSession();
         const task = currentTask();
@@ -122,6 +167,8 @@
     }
     function showPartial(error) {
         const status = document.getElementById('partial-status');
+        const resume = document.getElementById('jatos-partial-return');
+        if (resume && jatosBridge()) resume.classList.remove('hidden');
         status.textContent = error
             ? '本任务未完成，暂存失败：' + error.message + '。请保持页面开启，并联系主试。'
             : '本任务未完成，不会进入下一任务。请联系主试；如有部分试次，可单独下载并标记为未完成。';
@@ -189,7 +236,7 @@
     }
     const API = { SESSION_KEY, TASKS, REST_SECONDS, groupNumber, orderForGroup, generateSubjectID,
         createSession, readSession, writeSession, clearSession, currentTask, buildTaskUrl,
-        buildRestUrl, buildDoneUrl, isMerged, saveWorkbook, finishTask, expectedTrials, hasCompleteTrials, showTaskFeedback, showPartial, releaseDisplay, prefillSubPage };
+        buildRestUrl, buildDoneUrl, isMerged, saveWorkbook, finishTask, expectedTrials, hasCompleteTrials, showTaskFeedback, showPartial, releaseDisplay, prefillSubPage, jatosMode, jatosBridge, jatosBinding };
     global.CDTMerged = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
     if (typeof document !== 'undefined') {

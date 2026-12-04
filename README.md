@@ -19,9 +19,20 @@
 ## 开发者验证
 
 ```bash
-node --test tests/merged.test.cjs traditional/tests/clt-data-integrity.test.cjs compare/tests/data-integrity.test.cjs
-# 可选：安装 Playwright 的 Python 包和 Chromium 后运行真实浏览器流程测试
+node --test tests/*.test.cjs traditional/tests/clt-data-integrity.test.cjs compare/tests/data-integrity.test.cjs
+# 可选：安装 Playwright 的 Python 包和 Chromium 后运行浏览器流程测试
 python tests/browser-flow.py
+python tests/jatos-browser-flow.py
 ```
 
 初始捆绑源码来自 `SWU-X-lab/clt-traditional@6f2fca6d` 与 `irisakj114/clt_compare@4fed36e`；这些记录仅用于追溯，运行时不读取源仓库。
+
+## JATOS / MindProbe 运行（独立入口）
+
+- 本地 HTTP 或 Pages 仍从 `index.html` 进入，只下载 Excel。JATOS 从 `jatos.html` 进入；不要将两个子任务或中途休息设为独立 Component。
+- 运行 `python scripts/build_jatos_assets.py exp0_CLT-assets.zip`。这是运行目录 ZIP，不是 JATOS Study 的 `.jzip`。在新的隔离 Study 中，将 ZIP 里的内容放在 Study assets 目录根部，并配置**一个** Component，HTML 路径填 `jatos.html`，打开该 Component 的可重新加载（reloadable）选项以允许刷新恢复。保持子目录结构。不要自己复制 `jatos.js`，由服务器提供。以该 Component 的 JATOS 运行链接打开。
+- 两任务共用同一个 Component。最后一个反馈页按 Space 后先提供 Excel（自动下载和手动入口），再将两任务的 120 行和 K 值作为一次 JSON Result Data 提交。只有 JATOS 确认收到数据后才正常结束 Study。在网络失败时请先下载 Excel 再点「重试」；若保存已确认、仅结束失败，重试不再上传。重试使用覆盖式提交而非追加。
+- 调试号 `00000` 和中断结果只在浏览器本地处理，不提交或结束 JATOS。恢复使用同一浏览器、同一标签页和同一个 JATOS 结果：已结束的任务与休息状态可保留，未完成的任务从指导语重新开始，不承诺在试次中间、关掉标签页后或跨设备恢复。并行参与不会借用另一参与的会话；不把编号、数据或续做信息写入 Batch Session。
+- 若运行环境阻止同源 iframe 全屏或 Pointer Lock，Compare 会停在指导语并提示重试。请用 Chrome/Edge，先在隔离 Study 验证两种顺序、下载、结果内容以及 JATOS 完成状态，再安排正式收数。
+
+JATOS 实现沿用 [存储设计的隔离与非跳转结束原则](https://github.com/SWU-X-lab/jatos-storage-template/tree/9d2ed64a1d9b318680fb0d144e135c22c0bb38c0)。合并实验每次只交一份完整 Result Data，不使用模板面向单任务的逐试次追加及跨设备 Batch Session 机制。部署 API 见 [JATOS 官方文档](https://www.jatos.org/jatos.js-Reference.html)。

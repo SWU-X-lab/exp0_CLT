@@ -74,6 +74,17 @@
 
         function goNext() {
             if (navigated) return;
+            if (s.jatos) {
+                try {
+                    const session = M.readSession();
+                    if (!session || session.sessionId !== s.sessionId) throw new Error('会话已改变');
+                    session.betweenTasksRested = true;
+                    M.writeSession(session);
+                } catch (_) {
+                    showFatal('无法暂存任务间休息状态，未进入第二个任务。请保持页面打开并联系主试。');
+                    return;
+                }
+            }
             navigated = true;
             global.location.href = nextUrl;
         }
