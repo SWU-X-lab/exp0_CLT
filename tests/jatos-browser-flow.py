@@ -123,6 +123,7 @@ def full(browser, url, group, jatos_id, failure, debug=False, reload_between=Fal
     ctx, page, child, errors, external = attach_jatos(browser, url, jatos_id, failure)
     child.wait_for_selector('#subGroup')
     number = prepare(child, url + '/index.html?jatos=1', group, debug)
+    child.wait_for_selector('#instructions-phase')
     order = ('traditional','compare') if group == 'T' else ('compare','traditional')
     initial = state(child)
     assert child.evaluate('window.location.href') == 'about:srcdoc'
@@ -132,6 +133,8 @@ def full(browser, url, group, jatos_id, failure, debug=False, reload_between=Fal
     child.wait_for_url('**/between-rest.html?*')
     assert state(child)['tasks'][order[0]]['verifiedComplete']
     assert not page.evaluate('calls')
+    # Do not click the rest screen: focus must follow the frame when srcdoc changes.
+    page.wait_for_function("document.activeElement === document.getElementById('experiment-frame')")
     child.clock.install()
     pass_rest(child, f'**/{order[1]}/index.html?*', None, 30, debug)
     if reload_between:

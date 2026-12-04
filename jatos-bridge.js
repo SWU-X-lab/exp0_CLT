@@ -103,6 +103,17 @@
                 if (id !== sequence) return false;
                 const head = /<head(?:\s[^>]*)?>/i;
                 if (!head.test(html) || /<base(?:\s|>)/i.test(html)) throw new Error('实验页面格式无效。');
+                function focusChild() {
+                    if (id !== sequence || frame.contentDocument?.baseURI === url.href) {
+                        frame.removeEventListener('load', focusChild);
+                        if (id === sequence) {
+                            // Preserve keyboard flow across srcdoc navigations; no activation/permission request.
+                            frame.focus({ preventScroll: true });
+                            frame.contentWindow?.focus();
+                        }
+                    }
+                }
+                frame.addEventListener('load', focusChild);
                 frame.srcdoc = html.replace(head, open => open + '<base href="' + escaped(url.href) + '">');
                 frame.hidden = false;
                 status.hidden = true;
