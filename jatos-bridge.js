@@ -2,15 +2,17 @@
 (function (global) {
     'use strict';
 
-    function makeBridge(jatos, receipts, locks) {
+    function makeBridge(jatos, receipts, locks, navigate) {
         const studyResultId = String(jatos.studyResultId ?? '');
         const componentResultId = String(jatos.componentResultId ?? '');
-        if (!/^\d+$/.test(studyResultId) || !/^\d+$/.test(componentResultId) ||
+        const componentId = String(jatos.componentId ?? '');
+        if (!/^\d+$/.test(studyResultId) || !/^\d+$/.test(componentId) || !/^\d+$/.test(componentResultId) ||
             typeof jatos.submitResultData !== 'function') throw new Error('缺少有效的 JATOS 结果上下文。');
         const closeStudy = jatos.endStudyWithoutRedirect || jatos.endStudyAjax;
         if (typeof closeStudy !== 'function') throw new Error('此 JATOS 版本不支持无跳转结束。');
-        const context = Object.freeze({ studyResultId, componentResultId });
-        const key = 'exp0_CLT:delivery:' + studyResultId + ':' + componentResultId;
+        const context = Object.freeze({ studyResultId, componentId, componentResultId });
+        // Reloadable JATOS components receive a new componentResultId on refresh.
+        const key = 'exp0_CLT:delivery:' + studyResultId + ':' + componentId;
         let active = false;
 
         function validate(payload) {
@@ -45,6 +47,7 @@
                         try { await jatos.submitResultData(JSON.stringify(payload)); }
                         catch (err) { throw Object.assign(new Error('JATOS 未确认收到结果。'), { stage: 'submit', cause: err }); }
                         receipt.submitted = true;
+                        receipt.submittedComponentResultId = componentResultId;
                         receipts.setItem(key, JSON.stringify(receipt));
                     }
                     if (!receipt.ended) {
@@ -69,7 +72,50 @@
             } finally { active = false; }
         }
 
-        return Object.freeze({ context, finalize });
+        return Object.freeze({ context, finalize, navigate });
+    }
+
+    function createRouter(frame, status, retry) {
+        const appRoot = new URL('.', global.location.href);
+        const allowed = new Set(['index.html', 'between-rest.html', 'traditional/index.html', 'compare/index.html']
+            .map(page => new URL(page, appRoot).pathname));
+        const parameterNames = new Set(['jatos', 'merged', 'task', 'pos', 'sid', 'phase']);
+        const escaped = url => url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        let sequence = 0;
+
+        return async function navigate(route, from = appRoot.href) {
+            const id = ++sequence;
+            retry.hidden = true;
+            try {
+                const url = new URL(route, from);
+                if (url.origin !== appRoot.origin || !allowed.has(url.pathname) || url.hash ||
+                    url.username || url.password || url.searchParams.get('jatos') !== '1' ||
+                    [...url.searchParams.keys()].some(key => !parameterNames.has(key))) {
+                    throw new Error('不是本 Study 允许的实验页面。');
+                }
+                // Asset responses may have a restrictive CSP on JATOS. Use only bundled, allow-listed
+                // same-origin HTML, in a srcdoc inheriting this JATOS component's policy and origin.
+                const response = await global.fetch(url, { credentials: 'same-origin', redirect: 'error' });
+                if (!response.ok || !/^text\/html\b/i.test(response.headers.get('content-type') || '')) {
+                    throw new Error('读取实验页面失败（' + response.status + '）。');
+                }
+                const html = await response.text();
+                if (id !== sequence) return false;
+                const head = /<head(?:\s[^>]*)?>/i;
+                if (!head.test(html) || /<base(?:\s|>)/i.test(html)) throw new Error('实验页面格式无效。');
+                frame.srcdoc = html.replace(head, open => open + '<base href="' + escaped(url.href) + '">');
+                frame.hidden = false;
+                status.hidden = true;
+                return true;
+            } catch (error) {
+                if (id !== sequence) return false;
+                status.hidden = false;
+                status.textContent = '实验页面未加载：' + error.message + ' 会话不会清除，可重试。';
+                retry.hidden = false;
+                retry.onclick = () => void navigate(route, from);
+                return false;
+            }
+        };
     }
 
     function init() {
@@ -86,10 +132,10 @@
         global.jatos.onLoad(() => {
             global.clearTimeout(timer);
             try {
-                global.Exp0Jatos = makeBridge(global.jatos, global.localStorage, global.navigator?.locks);
-                frame.src = 'index.html?jatos=1';
-                frame.hidden = false;
-                status.hidden = true;
+                const retry = document.getElementById('jatos-route-retry');
+                const navigate = createRouter(frame, status, retry);
+                global.Exp0Jatos = makeBridge(global.jatos, global.localStorage, global.navigator?.locks, navigate);
+                void navigate('index.html?jatos=1');
             } catch (error) {
                 status.textContent = 'JATOS 初始化失败：' + error.message;
             }

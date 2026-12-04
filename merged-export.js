@@ -81,7 +81,8 @@
             return { task, taskOrder: index + 1, status: 'complete', trialCount: trials.length,
                 experimentVersion: trials[0].ExperimentVersion, trials, kValues };
         });
-        return { schemaVersion: 1, experiment: 'exp0_CLT', status: 'complete', jatos: s.jatos,
+        return { schemaVersion: 1, experiment: 'exp0_CLT', status: 'complete',
+            jatos: { studyResultId: s.jatos.studyResultId, componentResultId: s.jatos.componentResultId },
             session: { sessionId: s.sessionId, subjectId: s.subjectID, group: s.group, assignedGroup: s.assignedGroup,
                 responseMapping: null, taskOrder: s.order.slice(), createdAt: s.createdAt },
             tasks };
@@ -113,7 +114,7 @@
     }
     async function run() {
         const s = M.readSession();
-        if (!s || s.sessionId !== new URLSearchParams(global.location.search).get('sid')) {
+        if (!s || s.sessionId !== M.query().get('sid')) {
             status('done-local-status', '本地 Excel：找不到本次实验会话。');
             status('done-cloud-status', '无有效会话，未提交数据。');
             return;

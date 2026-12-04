@@ -5,6 +5,7 @@ import functools
 from http.server import ThreadingHTTPServer
 import os
 import runpy
+import re
 from threading import Thread
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
@@ -37,6 +38,19 @@ class Child:
     def __getattr__(self, key):
         return getattr(self.page if key in self.page_only else self.frame, key)
 
+    @property
+    def url(self):
+        return self.frame.evaluate('document.baseURI')
+
+    def wait_for_url(self, pattern):
+        regex = '^' + re.escape(pattern).replace('\\*', '.*').replace('\\?', '.') + '$'
+        self.frame.wait_for_function("source => new RegExp(source).test(document.baseURI)", arg=regex)
+
+    def goto(self, url):
+        assert self.page.evaluate("url => window.Exp0Jatos.navigate(url)", url)
+        self.wait_for_url(url)
+        self.wait_for_selector('#subGroup')
+
 
 def attach_jatos(browser, url, number, failure=None):
     errors, external = [], []
@@ -44,9 +58,13 @@ def attach_jatos(browser, url, number, failure=None):
     fixture = '''(() => {
         window.calls = [];
         let failure = %s;
+        const study = %d;
+        const loaded = Number(sessionStorage.getItem('mock-jatos-' + study) || 0);
+        sessionStorage.setItem('mock-jatos-' + study, String(loaded+1));
         window.jatos = {
-            studyResultId: %d,
-            componentResultId: %d,
+            studyResultId: study,
+            componentId: 5,
+            componentResultId: 200 + study + loaded,
             onLoad(fn) { setTimeout(fn, 0); },
             async submitResultData(raw) {
                 calls.push({op:'submit', raw});
@@ -57,7 +75,7 @@ def attach_jatos(browser, url, number, failure=None):
                 if (failure === 'end') { failure = null; throw new Error('injected end failure'); }
             }
         };
-    })();''' % (repr(failure) if failure else 'null', number, number + 200)
+    })();''' % (repr(failure) if failure else 'null', number)
 
     def route(route):
         if urlsplit(route.request.url).netloc != urlsplit(url).netloc:
@@ -65,6 +83,12 @@ def attach_jatos(browser, url, number, failure=None):
             route.abort()
         elif urlsplit(route.request.url).path == '/jatos.js':
             route.fulfill(content_type='application/javascript', body=fixture)
+        elif urlsplit(route.request.url).path in (
+                '/index.html', '/between-rest.html', '/compare/index.html', '/traditional/index.html'):
+            # Released JATOS can apply a nonce-only CSP to direct asset-page loads.
+            # This test makes that restriction explicit; only the parent component's srcdoc path may run them.
+            response = route.fetch()
+            route.fulfill(response=response, headers={**response.headers, 'content-security-policy': "script-src 'none'"})
         else:
             route.continue_()
     ctx.route('**/*', route)
@@ -101,7 +125,8 @@ def full(browser, url, group, jatos_id, failure, debug=False, reload_between=Fal
     number = prepare(child, url + '/index.html?jatos=1', group, debug)
     order = ('traditional','compare') if group == 'T' else ('compare','traditional')
     initial = state(child)
-    assert initial['jatos'] == {'studyResultId':str(jatos_id),'componentResultId':str(jatos_id + 200)}
+    assert child.evaluate('window.location.href') == 'about:srcdoc'
+    assert initial['jatos'] == {'studyResultId':str(jatos_id),'componentId':'5','componentResultId':str(jatos_id + 200)}
     size = task(child, order[0], number, debug)
     child.keyboard.press('Space')
     child.wait_for_url('**/between-rest.html?*')
@@ -115,6 +140,7 @@ def full(browser, url, group, jatos_id, failure, debug=False, reload_between=Fal
         child = Child(page)
         child.wait_for_selector('#jatos-resume-start')
         assert state(child)['sessionId'] == initial['sessionId']
+        assert state(child)['jatos']['componentResultId'] != initial['jatos']['componentResultId']
         child.locator('#jatos-resume-start').click()
         child.wait_for_url(f'**/{order[1]}/index.html?*')
         assert state(child)['tasks'][order[0]]['verifiedComplete']
@@ -146,7 +172,7 @@ def full(browser, url, group, jatos_id, failure, debug=False, reload_between=Fal
         assert envelope['status'] == 'complete' and envelope['experiment'] == 'exp0_CLT'
         assert envelope['session']['subjectId'] == number
         assert envelope['session']['taskOrder'] == list(order)
-        assert envelope['jatos'] == initial['jatos']
+        assert envelope['jatos'] == {'studyResultId':str(jatos_id),'componentResultId':str(jatos_id + 200 + int(reload_between))}
         assert [t['trialCount'] for t in envelope['tasks']] == [60,60]
         assert [t['task'] for t in envelope['tasks']] == list(order)
         assert all({4,6} <= {r['SetSize'] for r in t['kValues']} for t in envelope['tasks'])
@@ -186,6 +212,18 @@ def interruption(browser, url):
     ctx.close()
 
 
+def reject_unapproved(browser, url):
+    ctx, page, child, _, external = attach_jatos(browser, url, 51)
+    child.wait_for_selector('#subGroup')
+    for route in ['jatos.html?jatos=1', 'https://example.invalid/index.html?jatos=1',
+                  '../not-a-component.html?jatos=1', 'index.html?jatos=1&unexpected=x']:
+        assert page.evaluate("route => window.Exp0Jatos.navigate(route)", route) is False
+    assert not external
+    assert '未加载' in page.locator('#jatos-init-status').inner_text()
+    ctx.close()
+    print('PASS JATOS router rejects cross-origin, parent and unlisted HTML/parameters')
+
+
 def no_bridge(browser, url):
     page = browser.new_page()
     page.goto(url + '/index.html?jatos=1')
@@ -206,6 +244,7 @@ if __name__ == '__main__':
         full(browser, url, 'C', 32, 'end', reload_between=True)
         full(browser, url, 'T', 33, None, debug=True)
         interruption(browser, url)
+        reject_unapproved(browser, url)
         no_bridge(browser, url)
         browser.close()
     server.shutdown()

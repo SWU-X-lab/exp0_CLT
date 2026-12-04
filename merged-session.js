@@ -33,23 +33,27 @@
     }
     function jatosBinding() {
         const context = jatosBridge()?.context;
-        if (!context || !/^\d+$/.test(context.studyResultId) ||
+        if (!context || !/^\d+$/.test(context.studyResultId) || !/^\d+$/.test(context.componentId) ||
             !/^\d+$/.test(context.componentResultId)) return null;
-        return { studyResultId: context.studyResultId, componentResultId: context.componentResultId };
+        return {
+            studyResultId: context.studyResultId,
+            componentId: context.componentId,
+            componentResultId: context.componentResultId
+        };
     }
     function storageScope() {
         if (!jatosMode()) return { storage: global.localStorage, key: SESSION_KEY, binding: null };
         const binding = jatosBinding();
         return binding && {
             storage: global.sessionStorage,
-            key: SESSION_KEY + ':JATOS:' + binding.studyResultId + ':' + binding.componentResultId,
+            key: SESSION_KEY + ':JATOS:' + binding.studyResultId + ':' + binding.componentId,
             binding
         };
     }
     function matchesBinding(s, binding) {
         return (!s?.jatos && !binding) ||
             Boolean(binding && s?.jatos?.studyResultId === binding.studyResultId &&
-                s?.jatos?.componentResultId === binding.componentResultId);
+                s?.jatos?.componentId === binding.componentId);
     }
     function modeParam() { return jatosMode() ? '&jatos=1' : ''; }
     function blankTask() { return { done: false, workbookB64: '', fileName: '', trialCount: 0, finishedAt: '', interruptionReason: '', verifiedComplete: false }; }
@@ -75,20 +79,34 @@
             const scope = storageScope();
             if (!scope) return null;
             const s = JSON.parse(scope.storage.getItem(scope.key) || 'null');
-            return s && s.version === 1 && s.tasks && Array.isArray(s.order) && matchesBinding(s, scope.binding) ? s : null;
+            if (!s || s.version !== 1 || !s.tasks || !Array.isArray(s.order) || !matchesBinding(s, scope.binding)) return null;
+            // Attach each recovered session to the active JATOS component result, not the expired reload row.
+            if (scope.binding) s.jatos = scope.binding;
+            return s;
         } catch (_) { return null; }
     }
     function writeSession(s) {
         const scope = storageScope();
         if (!scope || !matchesBinding(s, scope.binding)) throw new Error('实验会话与 JATOS 运行不一致。');
-        scope.storage.setItem(scope.key, JSON.stringify(s));
+        scope.storage.setItem(scope.key, JSON.stringify({ ...s, jatos: scope.binding }));
     }
     function clearSession() {
         try { const scope = storageScope(); if (scope) scope.storage.removeItem(scope.key); }
         catch (_) { /* Best effort during successful cleanup. */ }
     }
-    function query() { return new URLSearchParams((global.location && global.location.search) || ''); }
-    function pagePrefix() { return /\/(traditional|compare)\/[^/]*$/.test((global.location || {}).pathname || '') ? '../' : ''; }
+    function currentRoute() {
+        const location = global.location || {};
+        if (location.href === 'about:srcdoc' && global.document?.baseURI) return new URL(global.document.baseURI);
+        return location;
+    }
+    function query() { return new URLSearchParams(currentRoute().search || ''); }
+    function navigate(next) {
+        if (!jatosMode()) { global.location.href = next; return; }
+        const bridge = jatosBridge();
+        if (!bridge || typeof bridge.navigate !== 'function') throw new Error('JATOS 页面路由不可用。');
+        void bridge.navigate(next, currentRoute().href);
+    }
+    function pagePrefix() { return /\/(traditional|compare)\/[^/]*$/.test(currentRoute().pathname || '') ? '../' : ''; }
     function currentTask() { const t = query().get('task'); return TASKS[t] ? t : null; }
     function buildTaskUrl(task, pos, sid) {
         const t = TASKS[task];
@@ -154,7 +172,7 @@
         writeSession(s);
         if (!complete) return null;
         const next = s.order[pos] ? buildRestUrl(s.sessionId) : buildDoneUrl(s.sessionId);
-        global.location.href = next;
+        navigate(next);
         return next;
     }
     function showTaskFeedback(blockAccuracy, taskAccuracy) {
@@ -204,6 +222,7 @@
             if (s && task && s.sessionId === query().get('sid') && s.tasks[task].verifiedComplete) {
                 const link = document.createElement('a');
                 link.href = s.order[pos] ? buildRestUrl(s.sessionId) : buildDoneUrl(s.sessionId);
+                link.dataset.appRoute = '';
                 link.textContent = '此任务已完成，继续实验';
                 box.appendChild(link);
             } else {
@@ -236,10 +255,17 @@
     }
     const API = { SESSION_KEY, TASKS, REST_SECONDS, groupNumber, orderForGroup, generateSubjectID,
         createSession, readSession, writeSession, clearSession, currentTask, buildTaskUrl,
-        buildRestUrl, buildDoneUrl, isMerged, saveWorkbook, finishTask, expectedTrials, hasCompleteTrials, showTaskFeedback, showPartial, releaseDisplay, prefillSubPage, jatosMode, jatosBridge, jatosBinding };
+        buildRestUrl, buildDoneUrl, isMerged, saveWorkbook, finishTask, expectedTrials, hasCompleteTrials, showTaskFeedback, showPartial, releaseDisplay, prefillSubPage, jatosMode, jatosBridge, jatosBinding, query, navigate };
     global.CDTMerged = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
     if (typeof document !== 'undefined') {
+        document.addEventListener('click', event => {
+            if (!jatosMode()) return;
+            const link = event.target?.closest?.('a[data-app-route]');
+            if (!link) return;
+            event.preventDefault();
+            navigate(link.getAttribute('href'));
+        });
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', prefillSubPage);
         else prefillSubPage();
     }

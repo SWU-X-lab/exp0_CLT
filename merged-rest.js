@@ -32,7 +32,7 @@
             showFatal('会话不存在，请从 exp0_CLT 首页重新开始。');
             return;
         }
-        const params = new URLSearchParams(global.location.search || '');
+        const params = M.query();
         if (params.get('sid') && params.get('sid') !== s.sessionId) {
             showFatal('会话标识不匹配，请从 exp0_CLT 首页重新开始。');
             return;
@@ -43,7 +43,7 @@
             return;
         }
         const nextTask = s.order[1];
-        if (!nextTask) { global.location.href = M.buildDoneUrl(s.sessionId); return; }
+        if (!nextTask) { M.navigate(M.buildDoneUrl(s.sessionId)); return; }
         const nextUrl = M.buildTaskUrl(nextTask, 2, s.sessionId);
         const debug = s.group === 0;
 
@@ -86,7 +86,7 @@
                 }
             }
             navigated = true;
-            global.location.href = nextUrl;
+            M.navigate(nextUrl);
         }
 
         // 正式组：倒计时期间 SPACE 无效，结束后按 SPACE 才进入第二个任务；

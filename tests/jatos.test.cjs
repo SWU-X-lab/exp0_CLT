@@ -24,7 +24,7 @@ function payload(studyResultId = '18', componentResultId = '27') {
 function fixture({ failure } = {}) {
     const receipts = storage(), actions = [];
     const jatos = {
-        studyResultId: 18, componentResultId: 27,
+        studyResultId: 18, componentId: 5, componentResultId: 27,
         async submitResultData(raw) {
             actions.push(['submit', JSON.parse(raw)]);
             if (failure === 'submit') { failure = ''; throw new Error('network'); }
@@ -62,7 +62,8 @@ test('failure to finish is retried without sending the result again', async () =
     const { bridge, actions, jatos, receipts } = fixture({ failure: 'end' });
     const data = payload();
     await assert.rejects(bridge.finalize(data), error => error.stage === 'end');
-    await makeBridge(jatos, receipts).finalize(data);
+    // A native reload creates a NEW component result but must not duplicate confirmed data.
+    await makeBridge({ ...jatos, componentResultId: 28 }, receipts).finalize(payload('18', '28'));
     assert.deepEqual(actions.map(x => x[0]), ['submit', 'end', 'end']);
 });
 test('partial, debug, wrong context and wrong task order fail closed', async () => {
@@ -94,12 +95,15 @@ test('a matching context binds JATOS session; plain web and other JATOS runs sta
     const api = context.CDTMerged;
     assert.equal(api.readSession(), null);
     assert.throws(() => api.createSession({ group: 'T' }), /会话/);
-    context.parent.Exp0Jatos = { context: payload().jatos, finalize() {} };
+    context.parent.Exp0Jatos = { context: { ...payload().jatos, componentId: '5' }, finalize() {} };
     const a = api.createSession({ group: 'T' });
     api.writeSession(a);
     assert.equal(api.readSession().sessionId, a.sessionId);
     assert.match(api.buildDoneUrl(a.sessionId), /&jatos=1$/);
-    context.parent.Exp0Jatos.context = payload('19').jatos;
+    context.parent.Exp0Jatos.context = { ...payload('18', '28').jatos, componentId: '5' };
+    assert.equal(api.readSession().sessionId, a.sessionId);
+    assert.equal(api.readSession().jatos.componentResultId, '28');
+    context.parent.Exp0Jatos.context = { ...payload('19').jatos, componentId: '5' };
     assert.equal(api.readSession(), null);
     assert.throws(() => api.writeSession(a), /不一致/);
     const b = api.createSession({ group: 'C' });

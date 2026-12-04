@@ -35,7 +35,7 @@
             byId('setup-status').textContent = '无法在此浏览器暂存实验数据。请联系主试。';
             return;
         }
-        global.location.href = M.buildTaskUrl(session.order[0], 1, session.sessionId);
+        M.navigate(M.buildTaskUrl(session.order[0], 1, session.sessionId));
     }
     function showJatosRecovery() {
         if (!M.jatosMode()) return false;
@@ -59,18 +59,18 @@
             if (!session || session.sessionId !== s.sessionId) return;
             const [first, second] = session.order;
             if (session.tasks[second].verifiedComplete && session.tasks[first].verifiedComplete) {
-                global.location.href = M.buildDoneUrl(session.sessionId);
+                M.navigate(M.buildDoneUrl(session.sessionId));
             } else if (session.tasks[first].verifiedComplete) {
-                global.location.href = session.betweenTasksRested
-                    ? M.buildTaskUrl(second, 2, session.sessionId) : M.buildRestUrl(session.sessionId);
+                M.navigate(session.betweenTasksRested
+                    ? M.buildTaskUrl(second, 2, session.sessionId) : M.buildRestUrl(session.sessionId));
             } else {
-                global.location.href = M.buildTaskUrl(first, 1, session.sessionId);
+                M.navigate(M.buildTaskUrl(first, 1, session.sessionId));
             }
         });
         return true;
     }
     function init() {
-        if (new URLSearchParams(global.location.search).get('phase') === 'done') {
+        if (M.query().get('phase') === 'done') {
             byId('setup-phase').classList.add('hidden');
             byId('done-phase').classList.remove('hidden');
             global.CDTMergedExport.run();
