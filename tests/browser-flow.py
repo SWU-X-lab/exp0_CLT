@@ -64,7 +64,16 @@ def start(page, path, number, debug):
         gateway.press('Space')
     page.wait_for_selector('#instructions-phase')
     assert page.evaluate("window.CLTInstructionDisplay.isFullscreen()")
-    assert not page.locator('#instructions-phase img, #instructions-phase svg').count()
+    diagram = page.locator('#instructions-phase .instruct-diagram svg')
+    assert diagram.count() == 1 and diagram.is_visible()
+    assert diagram.locator(':scope > g').count() == 4
+    assert diagram.get_attribute('viewBox') == '0 0 620 195'
+    assert diagram.evaluate('''svg => {
+        const rect = svg.getBoundingClientRect();
+        const section = document.getElementById('instructions-phase');
+        return rect.width > 0 && rect.height > 0 && rect.left >= 0 &&
+            rect.right <= section.clientWidth + 1 && section.scrollWidth <= section.clientWidth + 1;
+    }''')
     assert page.locator('#instructions-phase strong').count() >= 4
     assert f'/{path}/index.html' in page.url, page.url
     assert state(page)['subjectID'] == number

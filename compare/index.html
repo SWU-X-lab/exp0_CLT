@@ -10,7 +10,7 @@
     <meta http-equiv="Expires" content="0">
     <title>变化定位任务 · compare 版 (Change Localization Task)</title>
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="../instructions.css?v=20261205">
+    <link rel="stylesheet" href="../instructions.css?v=20261205.2">
     <!-- 页面版本号：与 exp1_clt_compare.js 的 EXP1_CLT_BUILD 保持一致，用于检测浏览器是否缓存了旧脚本 -->
     <script>
         window.EXP1_CLT_PAGE_BUILD = '20261205-clt-compare';
@@ -82,6 +82,49 @@
                     <button type="button" id="btn-resume" class="btn">继续上次进度</button>
                     <button type="button" id="btn-restart" class="btn">从头重新开始</button>
                 </div>
+            </div>
+            <!-- 示意图：4 面板试次序列（注视点 500ms → 学习阵列时长会变化 → 保留间隔 1000ms → 移动自绘光标左键点击测试阵列） -->
+            <div class="instruct-diagram">
+                <svg viewBox="0 0 620 195" xmlns="http://www.w3.org/2000/svg">
+                    <!-- Panel 1: 注视点 (500ms) -->
+                    <g transform="translate(0,0)">
+                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
+                        <circle cx="75" cy="75" r="3" fill="#000000"/>
+                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="18" fill="#000">500ms</text>
+                    </g>
+                    <!-- Panel 2: 学习阵列（固定 8 点候选位置中的一个 6 点示例；实际每试次选择 4/6 点） -->
+                    <g transform="translate(156,0)">
+                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
+                        <circle cx="75" cy="75" r="3" fill="#000000"/>
+                        <!-- 位置按实际程序的 22.5° + i×45° 固定圆周生成，半径约为短边的 0.267 -->
+                        <rect x="105" y="83" width="14" height="14" fill="#000000"/>
+                        <rect x="83" y="105" width="14" height="14" fill="#ff0000"/>
+                        <rect x="53" y="105" width="14" height="14" fill="#00ff00"/>
+                        <rect x="31" y="83" width="14" height="14" fill="#ffffff"/>
+                        <rect x="31" y="53" width="14" height="14" fill="#0000ff"/>
+                        <rect x="83" y="31" width="14" height="14" fill="#ffff00"/>
+                        <text x="75" y="143" text-anchor="middle" font-family="Arial" font-size="12" fill="#000">4/6个</text>
+                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="13" fill="#000">250ms</text>
+                    </g>
+                    <!-- Panel 3: 保留间隔 (1000ms，保持注视点) -->
+                    <g transform="translate(312,0)">
+                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
+                        <circle cx="75" cy="75" r="3" fill="#000000"/>
+                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="18" fill="#000">1000ms</text>
+                    </g>
+                    <!-- Panel 4: 测试阵列，位置与学习阵列相同；其中一个色块颜色发生变化 -->
+                    <g transform="translate(468,0)">
+                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
+                        <circle cx="75" cy="75" r="3" fill="#000000"/>
+                        <rect x="105" y="83" width="14" height="14" fill="#000000"/>
+                        <rect x="83" y="105" width="14" height="14" fill="#ff8000"/>
+                        <rect x="53" y="105" width="14" height="14" fill="#00ff00"/>
+                        <rect x="31" y="83" width="14" height="14" fill="#ffffff"/>
+                        <rect x="31" y="53" width="14" height="14" fill="#0000ff"/>
+                        <rect x="83" y="31" width="14" height="14" fill="#ffff00"/>
+                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="13" fill="#000">移动光标点击</text>
+                    </g>
+                </svg>
             </div>
             <div class="instruct-text">
                 <h1 class="instruct-title">变化定位任务 · 鼠标作答</h1>

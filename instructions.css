@@ -1,4 +1,4 @@
-/* Pure color and selectable HTML text. Stimulus/response canvas styling is independent. */
+/* Solid background, responsive diagrams, selectable copy; no stimulus canvas changes. */
 #instructions-phase.match-instruct,
 #instruction-entry-phase.clt-instruction-entry {
     position: fixed;
@@ -17,6 +17,15 @@
     width: 100%;
     max-width: 54rem;
     margin: clamp(0rem, 6vh, 4rem) auto;
+}
+#instructions-phase.match-instruct .instruct-diagram {
+    width: min(100%, 620px);
+    margin: 0 auto clamp(.75rem, 2.5vh, 1.5rem);
+}
+#instructions-phase.match-instruct .instruct-diagram svg {
+    display: block;
+    width: 100%;
+    height: auto;
 }
 #instructions-phase.match-instruct .instruct-text {
     margin: 0;
