@@ -661,15 +661,17 @@ window.addEventListener('blur', () => {
 });
 
 // (7) popstate（浏览器后退 / 前进）：压入 dummy 历史项并屏蔽后退
-history.pushState({ phase: 'experiment' }, '');
-window.addEventListener('popstate', () => {
-    const phase = experimentPhase;
-    if (phase !== 'setup' && phase !== 'finished') {
-        // 实验进行中：阻止后退，立即推回一项
-        history.pushState({ phase: 'experiment' }, '');
-        console.warn('[' + EXPERIMENT_NAME + '] 浏览器后退被屏蔽（实验进行中）。');
-    }
-});
+if (!window.CDTMerged?.jatosMode?.()) {
+    history.pushState({ phase: 'experiment' }, '');
+    window.addEventListener('popstate', () => {
+        const phase = experimentPhase;
+        if (phase !== 'setup' && phase !== 'finished') {
+            // 实验进行中：阻止后退，立即推回一项
+            history.pushState({ phase: 'experiment' }, '');
+            console.warn('[' + EXPERIMENT_NAME + '] 浏览器后退被屏蔽（实验进行中）。');
+        }
+    });
+}
 
 // (8) 屏蔽浏览器对鼠标的默认处理（防止长按出系统菜单、拖拽光标、指针变化）。
 //     mousedown 一次按下只触发一次，浏览器在按住期间不会自动 repeat mousedown；

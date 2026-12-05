@@ -61,10 +61,62 @@
         try { a.click(); } finally { a.remove(); }
         return u8.length;
     }
+    const personalFields = /^(?:sub)?(?:name|gender|age|phone|idcard|email)$/i;
+    function records(workbook, sheetName) {
+        const sheet = workbook.Sheets[sheetName];
+        if (!sheet) throw new Error('工作簿缺少必要工作表：' + sheetName);
+        return global.XLSX.utils.sheet_to_json(sheet, { defval: null }).map(row =>
+            Object.fromEntries(Object.entries(row).filter(([key]) => !personalFields.test(key))));
+    }
+    function buildEnvelope(s, workbooks) {
+        const tasks = s.order.map((task, index) => {
+            const trials = records(workbooks[task], 'Trial Data');
+            const kValues = records(workbooks[task], 'K Values');
+            if (trials.length !== 60 || !M.hasCompleteTrials(trials.map(row => ({
+                TrialGlobal: row.TrialGlobal, setSize: row.SetSize, TrialStatus: row.TrialStatus
+            })), s) || trials.some(row => row.SubjectID !== s.subjectID) ||
+                ![4, 6].every(size => kValues.some(row => row.SetSize === size))) {
+                throw new Error('两任务工作簿的试次、编号或 K 值未通过校验，未向 JATOS 提交。');
+            }
+            return { task, taskOrder: index + 1, status: 'complete', trialCount: trials.length,
+                experimentVersion: trials[0].ExperimentVersion, trials, kValues };
+        });
+        return { schemaVersion: 1, experiment: 'exp0_CLT', status: 'complete',
+            jatos: { studyResultId: s.jatos.studyResultId, componentResultId: s.jatos.componentResultId },
+            session: { sessionId: s.sessionId, subjectId: s.subjectID, group: s.group, assignedGroup: s.assignedGroup,
+                responseMapping: null, taskOrder: s.order.slice(), createdAt: s.createdAt },
+            tasks };
+    }
+    async function deliverJatos(s, workbooks, bridge) {
+        const retry = byId('done-jatos-retry');
+        try {
+            const payload = buildEnvelope(s, workbooks);
+            async function attempt() {
+                retry.classList.add('hidden');
+                retry.disabled = true;
+                status('done-cloud-status', '正在提交 JATOS，Excel 已可供下载。');
+                try {
+                    await bridge.finalize(payload);
+                    status('done-cloud-status', 'JATOS 已确认保存并结束本次实验。');
+                    M.clearSession();
+                } catch (error) {
+                    status('done-cloud-status', error.message + ' 请先保留 Excel，再重试；不要重新做实验。');
+                    retry.textContent = error.stage === 'end' ? '重试结束 JATOS' : '重试 JATOS 保存';
+                    retry.classList.remove('hidden');
+                    retry.disabled = false;
+                }
+            }
+            retry.addEventListener('click', () => void attempt());
+            await attempt();
+        } catch (error) {
+            status('done-cloud-status', error.message + ' 请保留已下载的 Excel，并联系主试。');
+        }
+    }
     async function run() {
         const s = M.readSession();
-        if (!s || s.sessionId !== new URLSearchParams(global.location.search).get('sid')) {
+        if (!s || s.sessionId !== M.query().get('sid')) {
             status('done-local-status', '本地 Excel：找不到本次实验会话。');
+            status('done-cloud-status', '无有效会话，未提交数据。');
             return;
         }
         if (!s.order.every(t => s.tasks[t].done && s.tasks[t].verifiedComplete && s.tasks[t].trialCount === M.expectedTrials(s) && s.tasks[t].workbookB64)) {
@@ -82,14 +134,24 @@
             const fileName = (s.group === 0 ? 'DEBUG_' : '') + 'exp0_CLT_' + s.subjectID + '.xlsx';
             const size = download(out, fileName);
             status('done-local-status', '本地 Excel：已生成 ' + fileName + '（' + out.SheetNames.length + ' 个 sheet，' + size + ' 字节）。');
-            status('done-cloud-status', s.group === 0 ? '云端保存：调试组数据不上传。' : '云端保存：本合并程序仅执行本地 Excel 导出。');
-            M.clearSession();
+            const bridge = M.jatosBridge();
+            if (s.debugMode) {
+                status('done-cloud-status', '调试数据不向 JATOS 提交。');
+                const back = byId('done-jatos-debug-return');
+                if (bridge && back) back.classList.remove('hidden');
+                M.clearSession();
+            } else if (bridge) {
+                await deliverJatos(s, workbooks, bridge);
+            } else {
+                status('done-cloud-status', '当前为网页本地模式，数据未上传。');
+                M.clearSession();
+            }
         } catch (error) {
             console.error('[exp0_CLT] 合并导出失败', error);
             status('done-local-status', '本地 Excel：合并导出失败（' + error.message + '）。');
             status('done-cloud-status', '云端保存：未执行。');
         }
     }
-    global.CDTMergedExport = { run, sessionInfo, allTrials, appendOriginalSheets };
+    global.CDTMergedExport = { run, sessionInfo, allTrials, appendOriginalSheets, buildEnvelope };
     if (typeof module !== 'undefined' && module.exports) module.exports = global.CDTMergedExport;
 })(typeof window !== 'undefined' ? window : globalThis);
