@@ -7,9 +7,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>exp0_CLT · traditional 版 + compare 版</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="vendor/xlsx.full.min.js"></script>
     <script src="merged-session.js"></script>
     <script src="merged-export.js"></script>
@@ -31,10 +29,22 @@
                 </div>
                 <div class="form-group">
                     <label for="subjectID">被试编号</label>
-                    <input type="text" id="subjectID" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="选择组别后自动生成">
+                    <input type="text" id="subjectID" readonly autocomplete="off" placeholder="选择组别后自动生成">
                 </div>
-                <button type="button" id="start-btn" class="btn primary">开始实验</button>
+                <button type="submit" id="start-btn" class="btn primary">开始实验</button>
             </form>
+            <p id="setup-status" role="alert"></p>
+            <section id="jatos-resume" class="hidden" aria-label="继续已有实验">
+                <p id="jatos-resume-info"></p>
+                <button type="button" id="jatos-resume-start" class="btn primary">继续本次实验</button>
+            </section>
+            <details id="debug-entry">
+                <summary>主试调试入口</summary>
+                <label for="debug-code">调试被试编号</label>
+                <input type="text" id="debug-code" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="00000">
+                <button type="button" id="debug-start" class="btn">进入调试</button>
+                <p id="debug-status" role="alert"></p>
+            </details>
             <p id="shell-order-hint" class="start-hint">Subject ID 将根据组别和 5 位随机数自动生成。两个任务间强制休息 30 秒，全部完成后合并导出一个 Excel。</p>
         </div>
     </div>
@@ -43,7 +53,9 @@
             <h1 class="end-thanks">实验结束！</h1>
             <p class="end-line">感谢您的参与！</p>
             <p id="done-local-status" class="end-status" role="status">本地 Excel：正在合并，请稍候。</p>
-            <p id="done-cloud-status" class="end-status" role="status">云端保存：正在处理。</p>
+            <p id="done-cloud-status" class="end-status" role="status">正在确认保存状态。</p>
+            <button type="button" id="done-jatos-retry" class="btn hidden">重试 JATOS 保存</button>
+            <p id="done-jatos-debug-return" class="hidden"><a data-app-route href="index.html?jatos=1">返回 JATOS 实验入口</a></p>
             <p class="start-hint">两个任务的数据已合并为一个 Excel；如未自动下载，请点击下方链接。</p>
             <div id="done-manual-download" class="hidden" style="margin-top:1em"><a id="done-manual-download-link" href="#" download>下载合并结果</a></div>
             <p class="start-hint">确认下载后请关闭此页面。</p>

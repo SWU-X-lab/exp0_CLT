@@ -101,11 +101,22 @@ test('session staging stores workbook and counts without duplicating trials', ()
     location.search = '?merged=1&task=compare&pos=1&sid=' + session.sessionId;
     context.XLSX = { write: () => 'UEsDBA==' };
     api.saveWorkbook({}, 'compare.xlsx');
-    api.finishTask([{ trial: 1 }, { trial: 2 }]);
+    const partial = api.finishTask([{ TrialGlobal: 1, setSize: 4 }], 'pointer_lock_lost');
     const saved = api.readSession();
-    assert.equal(saved.tasks.compare.done, true);
-    assert.equal(saved.tasks.compare.trialCount, 2);
+    assert.equal(partial, null);
+    assert.equal(saved.tasks.compare.done, false);
+    assert.equal(saved.tasks.compare.trialCount, 1);
+    assert.equal(saved.tasks.compare.interruptionReason, 'pointer_lock_lost');
     assert.equal(saved.tasks.compare.trials, undefined);
+    assert.equal(location.href, '');
+    const full = Array.from({ length: 60 }, (_, i) => ({ TrialGlobal: i + 1, setSize: i % 2 ? 4 : 6, TrialStatus: 'timeout' }));
+    const duplicate = full.map(trial => ({ ...trial }));
+    duplicate[0].TrialGlobal = duplicate[1].TrialGlobal;
+    assert.equal(api.finishTask(duplicate), null);
+    assert.equal(api.finishTask(full.map((trial, i) => i ? trial : { ...trial, TrialStatus: 'interrupted' })), null);
+    api.finishTask(full);
+    assert.equal(api.readSession().tasks.compare.verifiedComplete, true);
+    assert.equal(api.readSession().tasks.compare.trialCount, 60);
     assert.match(location.href, /between-rest\.html/);
 });
 
@@ -133,4 +144,39 @@ test('source task programs include merge hooks without changing core stimulus pa
         assert.match(js, /CDTMerged\.saveWorkbook/);
         assert.match(js, /CDTMerged\.finishTask/);
     }
+});
+
+test('fresh checkout HTML references only bundled paths', () => {
+    for (const filename of ['index.html','between-rest.html','traditional/index.html','compare/index.html']) {
+        const html = fs.readFileSync(path.join(ROOT, filename), 'utf8');
+        const basedir = path.dirname(path.join(ROOT, filename));
+        for (const match of html.matchAll(/(?:<script[^>]* src|<link[^>]* href)="([^"]+)"/g)) {
+            assert(!match[1].includes('://'), match[1]);
+            assert(fs.existsSync(path.resolve(basedir, match[1].split('?')[0])), match[1]);
+        }
+    }
+    assert(!fs.existsSync(path.join(ROOT, '.gitmodules')));
+});
+
+test('quotas use participant/task-specific shuffle without changing formal trial order', () => {
+    const colors = require('../replacement-colors');
+    const signatures = new Set();
+    for (const n of [24, 60]) {
+        for (let seed = 1; seed <= 1000; ++seed) {
+            const trials = Array.from({ length: n }, (_, i) => ({i, change: 1}));
+            const replica = trials.map(t => ({...t}));
+            const separated = trials.map(t => ({...t}));
+            colors.assign(trials, 9, seed, 0xa8b4813e);
+            colors.assign(replica, 9, seed, 0xa8b4813e);
+            colors.assign(separated, 9, seed, 0xbe71f5d9);
+            assert.deepEqual(trials, replica);
+            assert.notDeepEqual(trials, separated);
+            assert(trials.every((t,i) => t.i === i));
+            const counts = Array(9).fill(0);
+            trials.forEach(t => counts[t.replacementColor]++);
+            assert.equal(Math.max(...counts) - Math.min(...counts), 1);
+            signatures.add(trials.map(t => t.replacementColor).join(''));
+        }
+    }
+    assert(signatures.size >= 1900);
 });

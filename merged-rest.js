@@ -32,13 +32,18 @@
             showFatal('会话不存在，请从 exp0_CLT 首页重新开始。');
             return;
         }
-        const params = new URLSearchParams(global.location.search || '');
+        const params = M.query();
         if (params.get('sid') && params.get('sid') !== s.sessionId) {
             showFatal('会话标识不匹配，请从 exp0_CLT 首页重新开始。');
             return;
         }
+        if (!s.tasks[s.order[0]].verifiedComplete ||
+            s.tasks[s.order[0]].trialCount !== M.expectedTrials(s)) {
+            showFatal('第一个任务未完成，请联系主试。');
+            return;
+        }
         const nextTask = s.order[1];
-        if (!nextTask) { global.location.href = M.buildDoneUrl(s.sessionId); return; }
+        if (!nextTask) { M.navigate(M.buildDoneUrl(s.sessionId)); return; }
         const nextUrl = M.buildTaskUrl(nextTask, 2, s.sessionId);
         const debug = s.group === 0;
 
@@ -69,15 +74,26 @@
 
         function goNext() {
             if (navigated) return;
+            if (s.jatos) {
+                try {
+                    const session = M.readSession();
+                    if (!session || session.sessionId !== s.sessionId) throw new Error('会话已改变');
+                    session.betweenTasksRested = true;
+                    M.writeSession(session);
+                } catch (_) {
+                    showFatal('无法暂存任务间休息状态，未进入第二个任务。请保持页面打开并联系主试。');
+                    return;
+                }
+            }
             navigated = true;
-            global.location.href = nextUrl;
+            M.navigate(nextUrl);
         }
 
         // 正式组：倒计时期间 SPACE 无效，结束后按 SPACE 才进入第二个任务；
         // 调试组：与 block 间休息一致，倒计时未结束也可按 SPACE 跳过。
         function onKeyDown(e) {
             const isSpace = e.code === 'Space' || e.key === ' ' || e.keyCode === 32;
-            if (!isSpace) return;
+            if (!isSpace || e.repeat) return;
             if (e.preventDefault) e.preventDefault();
             if (debug || countdownDone) goNext();
         }
