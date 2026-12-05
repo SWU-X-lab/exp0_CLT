@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
+    <script src="../entry-display.js?v=20261205-after-instructions"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!-- 禁止缓存：避免浏览器用旧版 clt.html / clt.js 运行实验 -->
     <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
@@ -10,7 +11,7 @@
     <meta http-equiv="Expires" content="0">
     <title>变化定位任务 (Change Localization Task)</title>
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="../instructions.css?v=20261205.2">
+    <link rel="stylesheet" href="../instructions.css?v=20261205-space-hit">
     <!-- 页面版本号：与 clt.js 的 CLT_BUILD 保持一致，用于检测浏览器是否缓存了旧 clt.js -->
     <script>window.CLT_PAGE_BUILD = '20261205-clt-traditional';</script>
     <!-- 两个任务共享仓库内置的 Excel 导出库。 -->
@@ -47,20 +48,11 @@
                     <input type="text" id="subjectID" readonly placeholder="开始实验后自动生成">
                 </div>
 
-                <button type="button" id="start-btn" class="btn primary">开始实验</button>
+                <button type="button" id="start-btn" class="btn primary hidden" hidden tabindex="-1" aria-hidden="true">开始实验</button>
+                <p class="start-hint" id="setup-start-hint">信息填写完成后，按 SPACE 开始实验</p>
             </form>
         </div>
     </div>
-
-    <!-- 无浏览器全屏时，从明确的用户操作申请权限，成功后再显示可读指导语。 -->
-    <section id="instruction-entry-phase" class="screen hidden clt-instruction-entry" aria-labelledby="instruction-entry-title">
-        <div class="clt-instruction-content">
-            <h1 id="instruction-entry-title">变化定位任务</h1>
-            <p>请进入全屏阅读本任务的指导语。</p>
-            <button type="button" id="enter-instruction-fullscreen" class="btn primary">全屏查看指导语</button>
-            <p id="instruction-fullscreen-error" role="alert"></p>
-        </div>
-    </section>
 
     <div id="instructions-phase" class="screen hidden match-instruct">
         <div class="instruct-container">
@@ -121,7 +113,7 @@
                     <p>找到变色的色块，读取它<strong>中央的数字</strong>，再按键盘上对应的<strong>数字键</strong>。色块上的数字会随机分配。</p>
                     <p>请在 <strong>4 秒内</strong>作答，超时视为未作答。</p>
                     <p id="standalone-start-instructions" style="font-weight:bold;">请仔细阅读指导语，理解后按【SPACE】键【开始练习】</p>
-                    <button type="button" id="task-start" class="btn primary hidden">开始本任务（或按 SPACE）</button>
+                    <p id="task-start" class="start-hint hidden">按 SPACE 开始本任务</p>
                     <p id="task-start-error" role="alert"></p>
                 </div>
             </div>
@@ -195,10 +187,10 @@
     </div>
 
     <!-- 版本号用于强制刷新浏览器缓存，每次修改 clt.js 后请同步递增 -->
-    <script src="../merged-session.js?v=20261205"></script>
+    <script src="../merged-session.js?v=20261205-combined-rest"></script>
     <script src="../replacement-colors.js"></script>
-    <script src="../instructions.js?v=20261205"></script>
-    <script src="clt.js?v=20261205-clt-traditional"></script>
+    <script src="../instructions.js?v=20261205-space-hit"></script>
+    <script src="clt.js?v=20261205-after-instructions"></script>
 </body>
 
 </html>

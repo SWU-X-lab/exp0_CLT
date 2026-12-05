@@ -182,7 +182,6 @@ function wait(ms) {
 const screens = {
     setup: document.getElementById('setup-phase'),
     instructions: document.getElementById('instructions-phase'),
-    instruction_entry: document.getElementById('instruction-entry-phase'),
     experiment: document.getElementById('experiment-phase'),
     break: document.getElementById('break-phase'),
     upload: document.getElementById('upload-phase'),
@@ -283,6 +282,7 @@ function mergedTaskMode() {
     return !!(window.CDTMerged && window.CDTMerged.isMerged());
 }
 async function initializeTask() {
+    if (experimentPhase !== 'setup') return;
     const form = document.getElementById('setup-form');
     if (!mergedTaskMode() && !form.reportValidity()) return;
 
@@ -310,6 +310,7 @@ async function initializeTask() {
         return;
     }
     if (subjectIDInput) subjectIDInput.value = p.subjectID;
+    experimentPhase = 'initializing';
     p.rndSeed = p.subGroup === 0 ? participantSeed('00000') : participantSeed(p.subjectID);
     p.saveLocal = true; // 保存到本地始终开启（复选框已隐藏，网页端数据库 + 本地均保存）
 
@@ -348,12 +349,6 @@ async function initializeTask() {
         return;
     }
 
-    try {
-        if (document.documentElement.requestFullscreen) {
-            await document.documentElement.requestFullscreen();
-        }
-    } catch (err) { console.log("Fullscreen denied."); }
-
     experimentPhase = 'instructions';
     window.CLTInstructionDisplay.render(switchScreen);
 }
@@ -361,14 +356,20 @@ document.getElementById('start-btn').addEventListener('click', initializeTask);
 document.addEventListener('DOMContentLoaded', () => {
     if (mergedTaskMode()) void initializeTask();
 });
-if (document.getElementById('task-start')) {
-    document.getElementById('task-start').addEventListener('click', () => void beginMergedTask());
-}
-window.CLTInstructionDisplay?.bind(switchScreen, () => experimentPhase === 'instructions');
 
 
-async function beginMergedTask() {
-    if (!mergedTaskMode() || experimentPhase !== 'instructions' || !window.CLTInstructionDisplay.isFullscreen()) return;
+async function beginInstructionTask() {
+    if (experimentPhase !== 'instructions') return;
+    experimentPhase = 'awaiting_permissions';
+    const error = document.getElementById('task-start-error');
+    error.textContent = '';
+    try {
+        await window.CLTInstructionDisplay.enter();
+    } catch (err) {
+        experimentPhase = 'instructions';
+        error.textContent = '实验未开始：' + err.message + ' 请按 SPACE 重试。';
+        return;
+    }
     if (p.debugMode) startFormal();
     else startPractice();
 }
@@ -386,6 +387,11 @@ window.addEventListener('keydown', (e) => {
     // 并触发多条并行的试次流程，导致界面上出现「多个色块同时变色」。
     if (e.repeat || document.hidden) return;
 
+    if (experimentPhase === 'setup' && (e.code === 'Space' || e.key === ' ')) {
+        e.preventDefault();
+        document.getElementById('start-btn').click();
+        return;
+    }
     if (experimentPhase === 'interruption_pause' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
         const resume = resumeAfterInterruption;
@@ -399,12 +405,8 @@ window.addEventListener('keydown', (e) => {
         return;
     }
     if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
-        if (e.target?.id === 'enter-instruction-fullscreen') return;
         e.preventDefault();
-        if (!window.CLTInstructionDisplay.isFullscreen()) return;
-        if (mergedTaskMode()) { void beginMergedTask(); return; }
-        if (p.debugMode) startFormal();
-        else startPractice();
+        void beginInstructionTask();
     } else if (experimentPhase === 'practice_response') {
         let slot = keyToLabelSlot(e.key);
         if (slot > 0) {
@@ -616,6 +618,7 @@ async function runPracticeTrial() {
 }
 
 async function showStudyArrayPractice(condition, epoch) {
+    if (!hasExperimentFocus()) { interruptActiveTrial('fullscreen_exit'); return; }
     // 一次算好并冻结本试次的视觉计划：记忆阵列 / 探测阵列 / 位置 / 标签
     // 计划内已保证「有且只有一个方块变色」且「新颜色不在记忆阵列中出现」
     const plan = buildProbePlan(condition.setSize);
@@ -805,6 +808,7 @@ async function runTrial() {
 }
 
 async function showStudyArray(condition, epoch) {
+    if (!hasExperimentFocus()) { interruptActiveTrial('fullscreen_exit'); return; }
     // 一次算好并冻结本试次的视觉计划：记忆阵列 / 探测阵列 / 位置 / 标签
     // 计划内已保证「有且只有一个方块变色」且「新颜色不在记忆阵列中出现」
     const plan = buildProbePlan(condition.setSize, condition.replacementColor);
@@ -845,10 +849,10 @@ const RESPONSE_LIMIT_MS = 4000;
 let responseTimer = null;
 let trialEpoch = 0;
 let resumeAfterInterruption = null;
-let wasFullscreen = Boolean(window.CLTInstructionDisplay?.isFullscreen());
 
 function hasExperimentFocus() {
-    return !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus());
+    return window.CLTInstructionDisplay.isFullscreen() && !document.hidden &&
+        (typeof document.hasFocus !== 'function' || document.hasFocus());
 }
 
 function pauseForInterruption(resume) {
@@ -902,11 +906,17 @@ window.addEventListener('blur', () => interruptActiveTrial('window_blur'));
 function onInstructionFullscreenChange() {
     const fullscreen = window.CLTInstructionDisplay.isFullscreen();
     if (experimentPhase === 'instructions') window.CLTInstructionDisplay.render(switchScreen);
-    else if (wasFullscreen && !fullscreen) interruptActiveTrial('fullscreen_exit');
-    wasFullscreen = fullscreen;
+    else if (!fullscreen) interruptActiveTrial('fullscreen_exit');
 }
 document.addEventListener('fullscreenchange', onInstructionFullscreenChange);
 document.addEventListener('clt-wrapper-fullscreenchange', onInstructionFullscreenChange);
+document.addEventListener('keydown', event => {
+    if (event.code !== 'Space' || event.repeat || !event.isTrusted || window.CLTInstructionDisplay.isFullscreen()) return;
+    if (!['interruption_pause', 'practice_end', 'break_countdown', 'break_wait'].includes(experimentPhase)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void window.CLTInstructionDisplay.enter().catch(() => {});
+}, true);
 
 function showTestArray(plan) {
     drawBackground(); drawFixation();
@@ -1042,7 +1052,7 @@ function endBlock() {
     if (currentBlock < runtimeNumBlocks) {
         showBreakScreen(blockAcc);
     } else {
-        if (mergedTaskMode()) {
+        if (mergedTaskMode() && !window.CDTMerged.isFirstTask()) {
             switchScreen('feedback');
             experimentPhase = 'feedback';
             window.CDTMerged.showTaskFeedback(blockAcc, taskAccuracyPct());

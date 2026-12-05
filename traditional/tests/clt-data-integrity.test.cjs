@@ -260,7 +260,7 @@ test('正式作答中隐藏标签页会取消计时，将中断另记一次，�
 test('本地 Traditional 入口与构建脚本版本一致', () => {
     const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
     assert.match(html, /id="participantCode"/);
-    assert.match(html, /clt\.js\?v=20261205-clt-traditional/);
+    assert.match(html, /clt\.js\?v=20261205-after-instructions/);
     assert.match(html, /CLT_PAGE_BUILD = '20261205-clt-traditional'/);
 });
 

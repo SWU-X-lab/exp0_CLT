@@ -155,6 +155,13 @@
         }
         return bins[4] === count / 2 && bins[6] === count / 2;
     }
+    function isFirstTask() { return isMerged() && Number(query().get('pos')) === 1; }
+    function taskFeedback(trials) {
+        const rows = trials.filter(row => row.TrialStatus !== 'interrupted');
+        const percent = data => data.length ? Math.round(data.reduce((sum, row) => sum + row.accuracy, 0) / data.length * 100) : null;
+        const lastBlock = Math.max(...rows.map(row => row.block));
+        return { blockAccuracy: percent(rows.filter(row => row.block === lastBlock)), taskAccuracy: percent(rows) };
+    }
     function finishTask(trials, interruptionReason = '') {
         const s = readSession(), task = currentTask();
         if (!s || !task || !isMerged()) throw new Error('会话已失效，无法进入下一步。');
@@ -169,6 +176,7 @@
         data.trialCount = Array.isArray(trials) ? trials.length : 0;
         data.interruptionReason = complete ? '' : (interruptionReason || 'incomplete_trials');
         data.finishedAt = new Date().toISOString();
+        data.feedback = complete ? taskFeedback(trials) : null;
         writeSession(s);
         if (!complete) return null;
         const next = s.order[pos] ? buildRestUrl(s.sessionId) : buildDoneUrl(s.sessionId);
@@ -180,8 +188,8 @@
         document.getElementById('final-acc').textContent = display(blockAccuracy, '最后一个区块正确率');
         document.getElementById('final-task-acc').textContent = display(taskAccuracy, '本任务总正确率');
         document.getElementById('task-finish-hint').textContent = Number(query().get('pos')) === 1
-            ? '按 SPACE 进入两任务间休息（此时不下载）'
-            : '按 SPACE 结束实验并下载 Excel';
+            ? '按 SPACE 进入两任务间休息'
+            : '按 SPACE 结束实验';
     }
     function showPartial(error) {
         const status = document.getElementById('partial-status');
@@ -262,7 +270,7 @@
     }
     const API = { SESSION_KEY, TASKS, REST_SECONDS, groupNumber, orderForGroup, generateSubjectID,
         createSession, readSession, writeSession, clearSession, currentTask, buildTaskUrl,
-        buildRestUrl, buildDoneUrl, isMerged, saveWorkbook, finishTask, expectedTrials, hasCompleteTrials, showTaskFeedback, showPartial, releaseDisplay, requestInstructionFullscreen, prefillSubPage, jatosMode, jatosBridge, jatosBinding, query, navigate };
+        buildRestUrl, buildDoneUrl, isMerged, isFirstTask, saveWorkbook, finishTask, expectedTrials, hasCompleteTrials, showTaskFeedback, showPartial, releaseDisplay, requestInstructionFullscreen, prefillSubPage, jatosMode, jatosBridge, jatosBinding, query, navigate };
     global.CDTMerged = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
     if (typeof document !== 'undefined') {

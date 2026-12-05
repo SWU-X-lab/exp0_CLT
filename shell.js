@@ -7,6 +7,7 @@
     const issued = new Map();
     const debugCode = '00000';
     let starting = false;
+    let resumeSession = null;
     const formalID = () => issued.get(selectedGroup()) || '';
 
     function refreshHint() {
@@ -38,7 +39,6 @@
             return;
         }
         starting = true;
-        M.requestInstructionFullscreen();
         M.navigate(M.buildTaskUrl(session.order[0], 1, session.sessionId));
     }
     function showJatosRecovery() {
@@ -56,11 +56,10 @@
         byId('jatos-resume').classList.remove('hidden');
         byId('jatos-resume-info').textContent = '已找到本次实验（' + s.subjectID +
             '）。已完成的任务保留；未完成的任务从该任务指导语重新开始。';
-        byId('jatos-resume-start').addEventListener('click', () => {
+        resumeSession = () => {
             const session = M.readSession();
             if (!session || session.sessionId !== s.sessionId) return;
             const [first, second] = session.order;
-            if (!session.tasks[second].verifiedComplete) M.requestInstructionFullscreen();
             if (session.tasks[second].verifiedComplete && session.tasks[first].verifiedComplete) {
                 M.navigate(M.buildDoneUrl(session.sessionId));
             } else if (session.tasks[first].verifiedComplete) {
@@ -69,7 +68,7 @@
             } else {
                 M.navigate(M.buildTaskUrl(first, 1, session.sessionId));
             }
-        });
+        };
         return true;
     }
     function init() {
@@ -80,6 +79,12 @@
             global.CDTMergedExport.run();
             return;
         }
+        document.addEventListener('keydown', event => {
+            if (event.code !== 'Space' || event.repeat || !event.isTrusted || byId('setup-phase').classList.contains('hidden')) return;
+            event.preventDefault();
+            if (resumeSession) resumeSession();
+            else start();
+        });
         if (showJatosRecovery()) return;
         byId('subGroup').addEventListener('change', refreshHint);
         const subject = byId('subjectID');
@@ -96,7 +101,6 @@
         });
         byId('setup-form').addEventListener('submit', event => {
             event.preventDefault();
-            start();
         });
         refreshHint();
     }

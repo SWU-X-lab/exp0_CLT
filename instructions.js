@@ -1,33 +1,20 @@
-/* Fullscreen entry used by both tasks, independent of the task response handlers. */
+/* Instructions are readable immediately; fullscreen is requested at task start. */
 (function (global) {
     'use strict';
-    const byId = id => document.getElementById(id);
     const bridge = () => global.CDTMerged?.jatosBridge();
     const isFullscreen = () => Boolean(bridge()?.isInstructionFullscreen?.() || document.fullscreenElement);
     function render(switchScreen) {
-        switchScreen(isFullscreen() ? 'instructions' : 'instruction_entry');
+        switchScreen('instructions');
     }
-    function bind(switchScreen, isInstructionPhase) {
-        const button = byId('enter-instruction-fullscreen');
-        const status = byId('instruction-fullscreen-error');
-        button.addEventListener('click', async () => {
-            if (!isInstructionPhase() || button.disabled) return;
-            button.disabled = true;
-            status.textContent = '';
+    async function enter() {
+        if (!isFullscreen()) {
             try {
-                if (!isFullscreen()) {
-                    const wrapper = bridge();
-                    if (wrapper) await wrapper.requestInstructionFullscreen();
-                    else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
-                }
-                if (!isFullscreen()) throw new Error('Fullscreen not active');
-                if (isInstructionPhase()) render(switchScreen);
-            } catch (_) {
-                status.textContent = '浏览器未进入全屏。请使用 Chrome 或 Edge，并点击上方按钮重试。';
-            } finally {
-                button.disabled = false;
-            }
-        });
+                const wrapper = bridge();
+                if (wrapper) await wrapper.requestInstructionFullscreen();
+                else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+            } catch (_) { /* The start button remains available for retry. */ }
+        }
+        if (!isFullscreen()) throw new Error('浏览器未进入全屏。请允许全屏后重试。');
     }
-    global.CLTInstructionDisplay = { bind, isFullscreen, render };
+    global.CLTInstructionDisplay = { enter, isFullscreen, render };
 })(window);

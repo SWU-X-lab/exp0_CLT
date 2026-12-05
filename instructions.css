@@ -1,6 +1,5 @@
 /* Solid background, responsive diagrams, selectable copy; no stimulus canvas changes. */
-#instructions-phase.match-instruct,
-#instruction-entry-phase.clt-instruction-entry {
+#instructions-phase.match-instruct {
     position: fixed;
     inset: 0;
     height: 100%;
@@ -12,8 +11,7 @@
     background: #fff;
     user-select: text;
 }
-#instructions-phase.match-instruct .instruct-container,
-#instruction-entry-phase .clt-instruction-content {
+#instructions-phase.match-instruct .instruct-container {
     width: 100%;
     max-width: 54rem;
     margin: clamp(0rem, 6vh, 4rem) auto;
@@ -31,19 +29,16 @@
     margin: 0;
     text-align: left;
 }
-#instructions-phase.match-instruct .instruct-title,
-#instruction-entry-title {
+#instructions-phase.match-instruct .instruct-title {
     margin: 0 0 1.25rem;
     font-size: clamp(1.5rem, 3.8vw, 2.5rem);
     line-height: 1.25;
 }
-#instructions-phase.match-instruct .instruct-body p,
-#instruction-entry-phase p {
+#instructions-phase.match-instruct .instruct-body p {
     margin: 0 0 .85rem;
     font-size: clamp(1rem, 2.4vw, 1.375rem);
     line-height: 1.65;
 }
-#instructions-phase.match-instruct button,
-#instruction-entry-phase button { margin: .65rem 0; }
-#instruction-fullscreen-error,
+#instructions-phase.match-instruct button { margin: .65rem 0; }
 #task-start-error { color: #8c1717; }
+#instructions-phase #task-start { color: #171717; font-weight: 700; }

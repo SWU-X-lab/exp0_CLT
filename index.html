@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
+    <script src="entry-display.js?v=20261205-after-instructions"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -9,9 +10,9 @@
     <title>exp0_CLT · traditional 版 + compare 版</title>
     <link rel="stylesheet" href="style.css">
     <script src="vendor/xlsx.full.min.js"></script>
-    <script src="merged-session.js?v=20261205"></script>
+    <script src="merged-session.js?v=20261205-combined-rest"></script>
     <script src="merged-export.js"></script>
-    <script src="shell.js?v=20261205"></script>
+    <script src="shell.js?v=20261205-after-instructions"></script>
 </head>
 <body>
     <div id="setup-phase" class="screen">
@@ -31,12 +32,13 @@
                     <label for="subjectID">被试编号</label>
                     <input type="text" id="subjectID" maxlength="6" autocomplete="off" spellcheck="false" placeholder="选择组别后自动生成">
                 </div>
-                <button type="submit" id="start-btn" class="btn primary">开始实验</button>
+                <button type="button" id="start-btn" class="btn primary hidden" hidden tabindex="-1" aria-hidden="true">开始实验</button>
+                <p class="start-hint" id="setup-start-hint">信息填写完成后，按 SPACE 开始实验</p>
             </form>
             <p id="setup-status" role="alert"></p>
             <section id="jatos-resume" class="hidden" aria-label="继续已有实验">
                 <p id="jatos-resume-info"></p>
-                <button type="button" id="jatos-resume-start" class="btn primary">继续本次实验</button>
+                <p id="jatos-resume-start" class="start-hint">按 SPACE 继续本次实验</p>
             </section>
             <p id="shell-order-hint" class="start-hint">Subject ID 将根据组别和 5 位随机数自动生成。两个任务间强制休息 30 秒，全部完成后合并导出一个 Excel。</p>
         </div>

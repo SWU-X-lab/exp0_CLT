@@ -99,7 +99,7 @@ def attach_jatos(browser, url, number, failure=None):
     return ctx, page, Child(page), errors, external
 
 
-def task(child, path, number, debug):
+def task(child, path, number, debug, first=False):
     start(child, path, number, debug)
     if not debug:
         for _ in range(8):
@@ -113,9 +113,14 @@ def task(child, path, number, debug):
         if block < 2:
             child.wait_for_selector('#break-phase')
             pass_rest(child, None, 'break_countdown', 15, debug)
-    child.wait_for_selector('#final-accuracy-phase')
-    assert '100%' in child.inner_text('#final-acc')
-    assert '100%' in child.inner_text('#final-task-acc')
+    if first:
+        child.wait_for_url('**/between-rest.html?*')
+        assert '100%' in child.inner_text('#rest-acc')
+        assert '100%' in child.inner_text('#rest-task-acc')
+    else:
+        child.wait_for_selector('#final-accuracy-phase')
+        assert '100%' in child.inner_text('#final-acc')
+        assert '100%' in child.inner_text('#final-task-acc')
     return size
 
 
@@ -124,20 +129,19 @@ def full(browser, url, group, jatos_id, failure, debug=False, reload_between=Fal
     child.wait_for_selector('#subGroup')
     number = prepare(child, url + '/index.html?jatos=1', group, debug)
     child.wait_for_selector('#instructions-phase')
-    assert page.evaluate('document.fullscreenElement === document.documentElement')
+    assert page.evaluate('document.fullscreenElement === null')
     order = ('traditional','compare') if group == 'T' else ('compare','traditional')
     initial = state(child)
     assert child.evaluate('window.location.href') == 'about:srcdoc'
     assert initial['jatos'] == {'studyResultId':str(jatos_id),'componentId':'5','componentResultId':str(jatos_id + 200)}
-    size = task(child, order[0], number, debug)
-    child.keyboard.press('Space')
+    size = task(child, order[0], number, debug, first=True)
     child.wait_for_url('**/between-rest.html?*')
     assert state(child)['tasks'][order[0]]['verifiedComplete']
     assert not page.evaluate('calls')
     # Do not click the rest screen: focus must follow the frame when srcdoc changes.
     page.wait_for_function("document.activeElement === document.getElementById('experiment-frame')")
     child.clock.install()
-    pass_rest(child, f'**/{order[1]}/index.html?*', None, 30, debug)
+    pass_rest(child, f'**/{order[1]}/index.html?*', None, 30, False)
     if reload_between:
         page.reload()
         page.wait_for_selector('#experiment-frame')
@@ -145,10 +149,9 @@ def full(browser, url, group, jatos_id, failure, debug=False, reload_between=Fal
         child.wait_for_selector('#jatos-resume-start')
         assert state(child)['sessionId'] == initial['sessionId']
         assert state(child)['jatos']['componentResultId'] != initial['jatos']['componentResultId']
-        child.locator('#jatos-resume-start').click()
+        child.keyboard.press('Space')
         child.wait_for_url(f'**/{order[1]}/index.html?*')
         assert state(child)['tasks'][order[0]]['verifiedComplete']
-    assert page.evaluate('document.fullscreenElement === document.documentElement')
     task(child, order[1], number, debug)
     with child.expect_download() as info:
         child.keyboard.press('Space')
@@ -180,6 +183,8 @@ def full(browser, url, group, jatos_id, failure, debug=False, reload_between=Fal
         assert envelope['jatos'] == {'studyResultId':str(jatos_id),'componentResultId':str(jatos_id + 200 + int(reload_between))}
         assert [t['trialCount'] for t in envelope['tasks']] == [60,60]
         assert [t['task'] for t in envelope['tasks']] == list(order)
+        compare = next(t for t in envelope['tasks'] if t['task'] == 'compare')
+        assert all(row['MouseHitChangeTarget'] == 1 for row in compare['trials'])
         assert all({4,6} <= {r['SetSize'] for r in t['kValues']} for t in envelope['tasks'])
         assert all(k != 'SubName' and k != 'SubIdCard' for row in envelope['tasks'][0]['trials'] for k in row)
         if failure == 'submit':
@@ -198,7 +203,7 @@ def hidden_without_group(browser, url):
     assert not page.evaluate('calls')
     assert not errors and not external
     ctx.close()
-    print('PASS JATOS hidden code typed before choosing group, submitted with Enter')
+    print('PASS JATOS hidden code typed before choosing group, submitted with Space')
 
 
 def interruption(browser, url):
@@ -220,7 +225,7 @@ def interruption(browser, url):
     assert not state(child)['tasks']['compare']['done']
     child.locator('#jatos-partial-return').click()
     child.wait_for_selector('#jatos-resume-start')
-    child.locator('#jatos-resume-start').click()
+    child.keyboard.press('Space')
     child.wait_for_selector('#instructions-phase')
     assert state(child)['subjectID'] == number
     assert not errors and not external
