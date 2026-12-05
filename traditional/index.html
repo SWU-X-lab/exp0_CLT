@@ -10,8 +10,9 @@
     <meta http-equiv="Expires" content="0">
     <title>变化定位任务 (Change Localization Task)</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="../instructions.css?v=20261205">
     <!-- 页面版本号：与 clt.js 的 CLT_BUILD 保持一致，用于检测浏览器是否缓存了旧 clt.js -->
-    <script>window.CLT_PAGE_BUILD = '20261204-clt-traditional';</script>
+    <script>window.CLT_PAGE_BUILD = '20261205-clt-traditional';</script>
     <!-- 两个任务共享仓库内置的 Excel 导出库。 -->
     <script src="../vendor/xlsx.full.min.js"></script>
 </head>
@@ -51,70 +52,25 @@
         </div>
     </div>
 
-    <!-- 2. 指导语阶段（白底+示意图+中文文本；数字标注位于色块中央，风格溯源 MATLAB instruct_image_CLT.png） -->
+    <!-- 无浏览器全屏时，从明确的用户操作申请权限，成功后再显示可读指导语。 -->
+    <section id="instruction-entry-phase" class="screen hidden clt-instruction-entry" aria-labelledby="instruction-entry-title">
+        <div class="clt-instruction-content">
+            <h1 id="instruction-entry-title">变化定位任务</h1>
+            <p>请进入全屏阅读本任务的指导语。</p>
+            <button type="button" id="enter-instruction-fullscreen" class="btn primary">全屏查看指导语</button>
+            <p id="instruction-fullscreen-error" role="alert"></p>
+        </div>
+    </section>
+
     <div id="instructions-phase" class="screen hidden match-instruct">
         <div class="instruct-container">
-            <!-- 示意图：4 面板试次序列（注视点 500ms → 学习阵列 250ms → 保留间隔 1000ms → 带标签测试阵列） -->
-            <div class="instruct-diagram">
-                <svg viewBox="0 0 620 195" xmlns="http://www.w3.org/2000/svg">
-                    <!-- Panel 1: 注视点 (500ms) -->
-                    <g transform="translate(0,0)">
-                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
-                        <circle cx="75" cy="75" r="3" fill="#000000"/>
-                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="18" fill="#000">500ms</text>
-                    </g>
-                    <!-- Panel 2: 学习阵列（6色块，无标签，250ms） -->
-                    <g transform="translate(156,0)">
-                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
-                        <circle cx="75" cy="75" r="3" fill="#000000"/>
-                        <rect x="28" y="18" width="20" height="20" fill="#000000"/>   <!-- 黑 -->
-                        <rect x="98" y="18" width="20" height="20" fill="#ff0000"/>   <!-- 红 -->
-                        <rect x="50" y="62" width="20" height="20" fill="#00ff00"/>   <!-- 绿 -->
-                        <rect x="82" y="65" width="20" height="20" fill="#ffffff"/>   <!-- 白 -->
-                        <rect x="22" y="100" width="20" height="20" fill="#0000ff"/>   <!-- 蓝 -->
-                        <rect x="95" y="95" width="20" height="20" fill="#ffff00"/>   <!-- 黄 -->
-                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="18" fill="#000">250ms</text>
-                    </g>
-                    <!-- Panel 3: 保留间隔 (1000ms，保留注视点) -->
-                    <g transform="translate(312,0)">
-                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
-                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="18" fill="#000">1000ms</text>
-                    </g>
-                    <!-- Panel 4: 带标签测试阵列（6色块+数字标签位于色块中央，#1变为橙色） -->
-                    <g transform="translate(468,0)">
-                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
-                        <circle cx="75" cy="75" r="3" fill="#000000"/>
-                        <!-- 色块：#1 变为橙色 -->
-                        <rect x="28" y="18" width="20" height="20" fill="#ff8000"/>   <!-- 橙（变化！） -->
-                        <rect x="98" y="18" width="20" height="20" fill="#ff0000"/>   <!-- 红 -->
-                        <rect x="50" y="62" width="20" height="20" fill="#00ff00"/>   <!-- 绿 -->
-                        <rect x="82" y="65" width="20" height="20" fill="#ffffff"/>   <!-- 白 -->
-                        <rect x="22" y="100" width="20" height="20" fill="#0000ff"/>   <!-- 蓝 -->
-                        <rect x="95" y="95" width="20" height="20" fill="#ffff00"/>   <!-- 黄 -->
-                        <!-- 数字标签（画在色块中央）：123456 完全随机出现；颜色与实验背景灰色 #808080 一致，无描边 -->
-                        <g font-family="Arial" font-size="11" font-weight="bold" text-anchor="middle" fill="#808080">
-                            <text x="38" y="32">1</text>
-                            <text x="108" y="32">2</text>
-                            <text x="60" y="76">3</text>
-                            <text x="92" y="79">4</text>
-                            <text x="32" y="114">5</text>
-                            <text x="105" y="109">6</text>
-                        </g>
-                    </g>
-                </svg>
-            </div>
-            <!-- 指导语文本（数字 123456 标注在色块中央，与 instruct_image_CLT.png 一致） -->
             <div class="instruct-text">
-                <p class="instruct-title">欢迎参加本次实验！</p>
+                <h1 class="instruct-title">变化定位任务 · 键盘作答</h1>
                 <div class="instruct-body">
-                    <p>记忆阶段您将会看到【4/6个色块】出现在以注视点为中心、半径与原始版本一致的圆周位置</p>
-                    <p>请集中注意力记住所有色块的颜色和位置</p>
-                    <div class="blank-line"></div>
-                    <p>请判断探测阶段出现的色块中，哪一个【颜色】发生了变化</p>
-                    <p>注意观察该色块【中央的数字】并按下对应的【数字键盘】</p>
-                    <p>数字123456将【完全随机】出现</p>
-                    <p>请在<b>4 秒内</b>做出反应，超时将视为未作答</p>
-                    <div class="blank-line"></div>
+                    <p>请注视屏幕中央。注视点呈现 500 毫秒后，周围的圆环上会出现 <strong>4 或 6 个色块</strong>，持续 250 毫秒。</p>
+                    <p>请记住每个色块的<strong>颜色和位置</strong>。短暂停顿（1000 毫秒）后，会出现探测画面，其中一个色块改变了颜色。</p>
+                    <p>找到变色的色块，读取它<strong>中央的数字</strong>，再按键盘上对应的<strong>数字键</strong>。色块上的数字会随机分配。</p>
+                    <p>请在 <strong>4 秒内</strong>作答，超时视为未作答。</p>
                     <p id="standalone-start-instructions" style="font-weight:bold;">请仔细阅读指导语，理解后按【SPACE】键【开始练习】</p>
                     <button type="button" id="task-start" class="btn primary hidden">开始本任务（或按 SPACE）</button>
                     <p id="task-start-error" role="alert"></p>
@@ -190,9 +146,10 @@
     </div>
 
     <!-- 版本号用于强制刷新浏览器缓存，每次修改 clt.js 后请同步递增 -->
-    <script src="../merged-session.js"></script>
+    <script src="../merged-session.js?v=20261205"></script>
     <script src="../replacement-colors.js"></script>
-    <script src="clt.js?v=20261204-clt-traditional"></script>
+    <script src="../instructions.js?v=20261205"></script>
+    <script src="clt.js?v=20261205-clt-traditional"></script>
 </body>
 
 </html>

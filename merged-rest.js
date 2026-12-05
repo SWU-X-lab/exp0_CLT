@@ -86,6 +86,7 @@
                 }
             }
             navigated = true;
+            M.requestInstructionFullscreen?.();
             M.navigate(nextUrl);
         }
 

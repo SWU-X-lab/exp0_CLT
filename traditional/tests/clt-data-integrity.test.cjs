@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '..', 'clt.js'), 'utf8');
+const source = ['../../instructions.js', '../clt.js']
+    .map(file => fs.readFileSync(path.join(__dirname, file), 'utf8')).join('\n');
 
 function harness({ group = '1', code = 'Study_ABC123', failFullRow = false,
     actualExport = false, blockAutoDownload = false, exportError = false, insertOverride = null } = {}) {
@@ -57,6 +58,7 @@ function harness({ group = '1', code = 'Study_ABC123', failFullRow = false,
         hasFocus: () => focused, exitFullscreen: noop,
         addEventListener(type, listener) { documentListeners[type] = listener; }
     };
+    document.documentElement.requestFullscreen = async () => { document.fullscreenElement = document.documentElement; };
     const window = {
         addEventListener(type, listener) { windowListeners[type] = listener; },
         supabase: { createClient: () => {
@@ -258,8 +260,8 @@ test('正式作答中隐藏标签页会取消计时，将中断另记一次，�
 test('本地 Traditional 入口与构建脚本版本一致', () => {
     const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
     assert.match(html, /id="participantCode"/);
-    assert.match(html, /clt\.js\?v=20261204-clt-traditional/);
-    assert.match(html, /CLT_PAGE_BUILD = '20261204-clt-traditional'/);
+    assert.match(html, /clt\.js\?v=20261205-clt-traditional/);
+    assert.match(html, /CLT_PAGE_BUILD = '20261205-clt-traditional'/);
 });
 
 test('等待正式上传时结束页及手动 Excel 链接均已可用，云端载荷不夹带导出字段', async () => {

@@ -124,6 +124,7 @@ def full(browser, url, group, jatos_id, failure, debug=False, reload_between=Fal
     child.wait_for_selector('#subGroup')
     number = prepare(child, url + '/index.html?jatos=1', group, debug)
     child.wait_for_selector('#instructions-phase')
+    assert page.evaluate('document.fullscreenElement === document.documentElement')
     order = ('traditional','compare') if group == 'T' else ('compare','traditional')
     initial = state(child)
     assert child.evaluate('window.location.href') == 'about:srcdoc'
@@ -147,6 +148,7 @@ def full(browser, url, group, jatos_id, failure, debug=False, reload_between=Fal
         child.locator('#jatos-resume-start').click()
         child.wait_for_url(f'**/{order[1]}/index.html?*')
         assert state(child)['tasks'][order[0]]['verifiedComplete']
+    assert page.evaluate('document.fullscreenElement === document.documentElement')
     task(child, order[1], number, debug)
     with child.expect_download() as info:
         child.keyboard.press('Space')
@@ -186,6 +188,17 @@ def full(browser, url, group, jatos_id, failure, debug=False, reload_between=Fal
     assert not external, external
     print(f'PASS JATOS wrap {group}: {"debug, no submit/end" if debug else "120 rows, failure=" + str(failure)}, reload={reload_between}')
     ctx.close()
+
+
+def hidden_without_group(browser, url):
+    ctx, page, child, errors, external = attach_jatos(browser, url, 50)
+    assert prepare(child, url + '/index.html?jatos=1', None, True) == '00000'
+    child.wait_for_selector('#instructions-phase')
+    assert state(child)['group'] == 0
+    assert not page.evaluate('calls')
+    assert not errors and not external
+    ctx.close()
+    print('PASS JATOS hidden code typed before choosing group, submitted with Enter')
 
 
 def interruption(browser, url):
@@ -249,5 +262,6 @@ if __name__ == '__main__':
         interruption(browser, url)
         reject_unapproved(browser, url)
         no_bridge(browser, url)
+        hidden_without_group(browser, url)
         browser.close()
     server.shutdown()

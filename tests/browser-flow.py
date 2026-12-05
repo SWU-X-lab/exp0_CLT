@@ -26,24 +26,46 @@ def state(page):
 
 def prepare(page, url, group, debug):
     page.goto(url)
-    page.select_option('#subGroup', group)
+    assert not page.locator('#debug-entry').count()
+    if group:
+        page.select_option('#subGroup', group)
     number = page.input_value('#subjectID')
-    assert number.startswith(group)
-    assert page.locator('#subjectID').evaluate('(el) => el.readOnly')
-    page.locator('#subjectID').focus()
+    if group:
+        assert number.startswith(group)
+    else:
+        assert number == ''
+    subject = page.locator('#subjectID')
+    subject.fill('invali')
+    assert page.input_value('#subjectID') == number
+    subject.fill('0000')
+    page.locator('#start-btn').focus()
     assert page.input_value('#subjectID') == number
     if debug:
-        page.locator('summary').click()
-        page.locator('#debug-code').fill('00000')
-        page.locator('#debug-start').click()
+        subject.focus()
+        if group:
+            subject.fill('00000')
+            page.locator('#start-btn').click()
+        else:
+            subject.press_sequentially('00000')
+            assert page.input_value('#subjectID') == '00000'
+            subject.press('Enter')
         number = '00000'
     else:
-        page.locator('#start-btn').click()
+        page.locator('#start-btn').focus()
+        page.locator('#start-btn').press('Enter')
     return number
 
 
 def start(page, path, number, debug):
+    page.wait_for_function("window.CLTInstructionDisplay && experimentPhase === 'instructions'")
+    gateway = page.locator('#enter-instruction-fullscreen')
+    if gateway.is_visible():
+        assert not page.locator('#instructions-phase').is_visible()
+        gateway.press('Space')
     page.wait_for_selector('#instructions-phase')
+    assert page.evaluate("window.CLTInstructionDisplay.isFullscreen()")
+    assert not page.locator('#instructions-phase img, #instructions-phase svg').count()
+    assert page.locator('#instructions-phase strong').count() >= 4
     assert f'/{path}/index.html' in page.url, page.url
     assert state(page)['subjectID'] == number
     assert page.evaluate('p.subjectID') == number
@@ -172,6 +194,42 @@ def run_complete(browser, url, group, debug):
     context.close()
 
 
+def hidden_without_group(browser, url):
+    page = browser.new_page()
+    assert prepare(page, url, None, True) == '00000'
+    page.wait_for_function("window.CLTInstructionDisplay && experimentPhase === 'instructions'")
+    assert state(page)['group'] == 0
+    page.close()
+    print('PASS hidden debug code typed before choosing group, submitted with Enter')
+
+
+def fullscreen_retry(browser, url):
+    page = browser.new_page()
+    prepare(page, url, 'C', False)
+    page.wait_for_selector('#enter-instruction-fullscreen')
+    page.evaluate("""() => {
+        const root = document.documentElement;
+        const nativeRequest = root.requestFullscreen.bind(root);
+        root.requestFullscreen = () => {
+            root.requestFullscreen = nativeRequest;
+            return Promise.reject(new Error('injected fullscreen denial'));
+        };
+    }""")
+    page.locator('#enter-instruction-fullscreen').click()
+    page.wait_for_function("document.getElementById('instruction-fullscreen-error').textContent.includes('未进入全屏')")
+    assert not page.locator('#instructions-phase').is_visible()
+    assert page.evaluate('document.pointerLockElement === null')
+    page.locator('#enter-instruction-fullscreen').press('Enter')
+    page.wait_for_selector('#instructions-phase')
+    assert page.evaluate('Boolean(document.fullscreenElement)')
+    page.evaluate('document.exitFullscreen()')
+    page.wait_for_selector('#enter-instruction-fullscreen')
+    assert not state(page)['tasks']['compare']['done']
+    assert not page.locator('#partial-phase').is_visible()
+    page.close()
+    print('PASS fullscreen denial/exit before instruction completion permits retry without recording a trial')
+
+
 def run_interrupted(browser, url):
     page = browser.new_page(viewport={'width': 1280, 'height': 900})
     number = prepare(page, url, 'C', False)
@@ -204,5 +262,7 @@ if __name__ == '__main__':
             for debug in (False,True):
                 run_complete(browser, url, group, debug)
         run_interrupted(browser, url)
+        hidden_without_group(browser, url)
+        fullscreen_retry(browser, url)
         browser.close()
     server.shutdown()

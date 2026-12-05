@@ -56,7 +56,7 @@
 
 // 运行版本标记（与 clt.html 中 clt.js?v= 保持一致）：
 // 用于确认浏览器实际加载的是最新代码，而非缓存里的旧版本
-const CLT_BUILD = '20261204-clt-traditional';
+const CLT_BUILD = '20261205-clt-traditional';
 console.log('[CLT] build ' + CLT_BUILD + ' loaded');
 
 // 在设置页显示当前 build（确认浏览器加载的是最新代码，而非缓存中的旧版）
@@ -182,6 +182,7 @@ function wait(ms) {
 const screens = {
     setup: document.getElementById('setup-phase'),
     instructions: document.getElementById('instructions-phase'),
+    instruction_entry: document.getElementById('instruction-entry-phase'),
     experiment: document.getElementById('experiment-phase'),
     break: document.getElementById('break-phase'),
     upload: document.getElementById('upload-phase'),
@@ -342,8 +343,8 @@ async function initializeTask() {
     if (mergedSession) {
         document.getElementById('standalone-start-instructions').classList.add('hidden');
         document.getElementById('task-start').classList.remove('hidden');
-        switchScreen('instructions');
         experimentPhase = 'instructions';
+        window.CLTInstructionDisplay.render(switchScreen);
         return;
     }
 
@@ -353,8 +354,8 @@ async function initializeTask() {
         }
     } catch (err) { console.log("Fullscreen denied."); }
 
-    switchScreen('instructions');
     experimentPhase = 'instructions';
+    window.CLTInstructionDisplay.render(switchScreen);
 }
 document.getElementById('start-btn').addEventListener('click', initializeTask);
 document.addEventListener('DOMContentLoaded', () => {
@@ -363,14 +364,11 @@ document.addEventListener('DOMContentLoaded', () => {
 if (document.getElementById('task-start')) {
     document.getElementById('task-start').addEventListener('click', () => void beginMergedTask());
 }
+window.CLTInstructionDisplay?.bind(switchScreen, () => experimentPhase === 'instructions');
 
 
 async function beginMergedTask() {
-    if (!mergedTaskMode() || experimentPhase !== 'instructions') return;
-    experimentPhase = 'awaiting_permissions';
-    try {
-        if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
-    } catch (_) { /* 键盘任务仍可进行。 */ }
+    if (!mergedTaskMode() || experimentPhase !== 'instructions' || !window.CLTInstructionDisplay.isFullscreen()) return;
     if (p.debugMode) startFormal();
     else startPractice();
 }
@@ -401,7 +399,9 @@ window.addEventListener('keydown', (e) => {
         return;
     }
     if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
+        if (e.target?.id === 'enter-instruction-fullscreen') return;
         e.preventDefault();
+        if (!window.CLTInstructionDisplay.isFullscreen()) return;
         if (mergedTaskMode()) { void beginMergedTask(); return; }
         if (p.debugMode) startFormal();
         else startPractice();
@@ -845,7 +845,7 @@ const RESPONSE_LIMIT_MS = 4000;
 let responseTimer = null;
 let trialEpoch = 0;
 let resumeAfterInterruption = null;
-let wasFullscreen = Boolean(document.fullscreenElement);
+let wasFullscreen = Boolean(window.CLTInstructionDisplay?.isFullscreen());
 
 function hasExperimentFocus() {
     return !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus());
@@ -899,11 +899,14 @@ document.addEventListener('visibilitychange', () => {
     if (document.hidden) interruptActiveTrial('visibility_hidden');
 });
 window.addEventListener('blur', () => interruptActiveTrial('window_blur'));
-document.addEventListener('fullscreenchange', () => {
-    const fullscreen = Boolean(document.fullscreenElement);
-    if (wasFullscreen && !fullscreen) interruptActiveTrial('fullscreen_exit');
+function onInstructionFullscreenChange() {
+    const fullscreen = window.CLTInstructionDisplay.isFullscreen();
+    if (experimentPhase === 'instructions') window.CLTInstructionDisplay.render(switchScreen);
+    else if (wasFullscreen && !fullscreen) interruptActiveTrial('fullscreen_exit');
     wasFullscreen = fullscreen;
-});
+}
+document.addEventListener('fullscreenchange', onInstructionFullscreenChange);
+document.addEventListener('clt-wrapper-fullscreenchange', onInstructionFullscreenChange);
 
 function showTestArray(plan) {
     drawBackground(); drawFixation();

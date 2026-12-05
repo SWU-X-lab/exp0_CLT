@@ -2,7 +2,7 @@
 (function (global) {
     'use strict';
 
-    function makeBridge(jatos, receipts, locks, navigate) {
+    function makeBridge(jatos, receipts, locks, navigate, display = {}) {
         const studyResultId = String(jatos.studyResultId ?? '');
         const componentResultId = String(jatos.componentResultId ?? '');
         const componentId = String(jatos.componentId ?? '');
@@ -72,7 +72,7 @@
             } finally { active = false; }
         }
 
-        return Object.freeze({ context, finalize, navigate });
+        return Object.freeze({ context, finalize, navigate, ...display });
     }
 
     function createRouter(frame, status, retry) {
@@ -145,7 +145,21 @@
             try {
                 const retry = document.getElementById('jatos-route-retry');
                 const navigate = createRouter(frame, status, retry);
-                global.Exp0Jatos = makeBridge(global.jatos, global.localStorage, global.navigator?.locks, navigate);
+                // Keep the containing component fullscreen across srcdoc navigations.
+                const display = {
+                    isInstructionFullscreen: () => document.fullscreenElement === document.documentElement,
+                    requestInstructionFullscreen: () => document.fullscreenElement === document.documentElement
+                        ? Promise.resolve() : document.documentElement.requestFullscreen(),
+                    releaseInstructionFullscreen: () => {
+                        if (document.fullscreenElement === document.documentElement) {
+                            void document.exitFullscreen().catch(() => {});
+                        }
+                    }
+                };
+                document.addEventListener('fullscreenchange', () => {
+                    frame.contentDocument?.dispatchEvent(new Event('clt-wrapper-fullscreenchange'));
+                });
+                global.Exp0Jatos = makeBridge(global.jatos, global.localStorage, global.navigator?.locks, navigate, display);
                 void navigate('index.html?jatos=1');
             } catch (error) {
                 status.textContent = 'JATOS 初始化失败：' + error.message;

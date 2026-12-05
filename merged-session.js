@@ -201,11 +201,18 @@
         link.download = 'PARTIAL_' + data.fileName;
         link.classList.remove('hidden');
     }
+    function requestInstructionFullscreen() {
+        const bridge = jatosBridge();
+        try {
+            // Call synchronously from the child page's click or Space before srcdoc navigation.
+            void bridge?.requestInstructionFullscreen?.()?.catch(() => {});
+        } catch (_) { /* The task's explicit fullscreen gate offers retry. */ }
+    }
     function releaseDisplay() {
         // 浏览器状态事件以调用者已进入 upload / partial 阶段为准。
         try {
             if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-            if (document.fullscreenElement && document.exitFullscreen) {
+            if (document.fullscreenElement && document.exitFullscreen && !jatosBridge()?.isInstructionFullscreen?.()) {
                 const promise = document.exitFullscreen();
                 if (promise && typeof promise.catch === 'function') promise.catch(() => {});
             }
@@ -255,7 +262,7 @@
     }
     const API = { SESSION_KEY, TASKS, REST_SECONDS, groupNumber, orderForGroup, generateSubjectID,
         createSession, readSession, writeSession, clearSession, currentTask, buildTaskUrl,
-        buildRestUrl, buildDoneUrl, isMerged, saveWorkbook, finishTask, expectedTrials, hasCompleteTrials, showTaskFeedback, showPartial, releaseDisplay, prefillSubPage, jatosMode, jatosBridge, jatosBinding, query, navigate };
+        buildRestUrl, buildDoneUrl, isMerged, saveWorkbook, finishTask, expectedTrials, hasCompleteTrials, showTaskFeedback, showPartial, releaseDisplay, requestInstructionFullscreen, prefillSubPage, jatosMode, jatosBridge, jatosBinding, query, navigate };
     global.CDTMerged = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
     if (typeof document !== 'undefined') {

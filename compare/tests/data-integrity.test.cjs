@@ -4,7 +4,8 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const script = fs.readFileSync(path.join(__dirname, '..', 'exp1_clt_compare.js'), 'utf8');
+const script = ['../../instructions.js', '../exp1_clt_compare.js']
+    .map(file => fs.readFileSync(path.join(__dirname, file), 'utf8')).join('\n');
 function app({ realExport = false, onSave = null, workbookError = null, autoDownloadError = null } = {}) {
     const calls = [];
     const captured = { autoClicks: 0, workbooks: [] };
@@ -94,7 +95,7 @@ const start = async (a, group, code) => {
     a.node('participantCode').value = code;
     await a.listeners['start-btn:click']();
 };
-const probe = a => a.run("trialData = { setSize: 4, studyDuration: 250, block: 2, TrialGlobal: 21 }; labelMap = [0,1,2,3]; probeColorArr = [1,2,3,4]; correctLabel = 1; changeColorIdx = 1; showTestArray({ locs: [{x:410,y:300}], probeColors:[1] });");
+const probe = a => a.run("if (!p.debugMode) canvas.requestPointerLock(); trialData = { setSize: 4, studyDuration: 250, block: 2, TrialGlobal: 21 }; labelMap = [0,1,2,3]; probeColorArr = [1,2,3,4]; correctLabel = 1; changeColorIdx = 1; showTestArray({ locs: [{x:410,y:300}], probeColors:[1] });");
 
 test('空条件 / 全超时 / 真正零正确率 / 浏览器中断分别统计', () => {
     const a = app();

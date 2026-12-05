@@ -268,7 +268,7 @@ body {
     100% { opacity: 0.7; }
 }
 
-/* ===== 新版指导语界面（白底 + 示意图 + 中文文本）匹配 .m 文件 instruct_image.png ===== */
+/* ===== 指导语文本基础布局，全屏排版见共享 instructions.css ===== */
 #instructions-phase.match-instruct {
     background-color: #ffffff !important;
     overflow-y: auto;
@@ -306,18 +306,6 @@ body {
     display: flex;
     justify-content: center;
     gap: 14px;
-}
-
-#instructions-phase.match-instruct .instruct-diagram {
-    width: 620px;
-    max-width: 95vw;
-    margin-top: 15px;
-}
-
-#instructions-phase.match-instruct .instruct-diagram svg {
-    width: 100%;
-    height: auto;
-    display: block;
 }
 
 #instructions-phase.match-instruct .instruct-text {

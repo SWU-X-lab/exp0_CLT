@@ -75,7 +75,7 @@ const SESSION_ID = (globalThis.crypto && typeof globalThis.crypto.randomUUID ===
 
 // 运行版本标记（与 exp1_clt.html 中 exp1_clt.js?v= 保持一致）：
 // 用于确认浏览器实际加载的是最新代码，而非缓存里的旧版本
-const EXP1_CLT_BUILD = '20261204-clt-compare';
+const EXP1_CLT_BUILD = '20261205-clt-compare';
 console.log('[exp1_clt] build ' + EXP1_CLT_BUILD + ' loaded');
 
 // 页面版本核对：与 html 的 PAGE_BUILD 不一致时告警
@@ -203,6 +203,7 @@ const screens = {
     setup: document.getElementById('setup-phase'),
     subjectid_confirm: document.getElementById('subjectid-confirm-phase'),
     instructions: document.getElementById('instructions-phase'),
+    instruction_entry: document.getElementById('instruction-entry-phase'),
     experiment: document.getElementById('experiment-phase'),
     break: document.getElementById('break-phase'),
     upload: document.getElementById('upload-phase'),
@@ -330,59 +331,14 @@ async function initializeTask() {
     if (mergedSession) {
         document.getElementById('standalone-start-instructions').classList.add('hidden');
         document.getElementById('task-start').classList.remove('hidden');
-        switchScreen('instructions');
         experimentPhase = 'instructions';
+        window.CLTInstructionDisplay.render(switchScreen);
         return;
     }
 
-    let lockPromise = null;
-    if (!p.debugMode) {
-        if (!canvas.requestPointerLock) {
-            showSetupError('当前浏览器不支持鼠标指针锁定，请使用最新版 Chrome 或 Edge。');
-            return;
-        }
-        try {
-            lockPromise = canvas.requestPointerLock();
-        } catch (err) {
-            showSetupError('无法锁定鼠标指针，请允许浏览器锁定鼠标后重试。');
-            return;
-        }
-    }
-    let fullscreenPromise = null;
-    // 调试和正式模式都请求全屏；该调用位于开始按钮的用户交互流程内。
     try {
-        if (document.documentElement.requestFullscreen) {
-            fullscreenPromise = document.documentElement.requestFullscreen();
-        }
-    } catch (err) { console.warn('Fullscreen denied.', err); }
-    if (lockPromise && typeof lockPromise.then === 'function') {
-        try { await lockPromise; } catch (err) {
-            showSetupError('浏览器未允许锁定鼠标指针，实验未开始。请重新点击开始并允许锁定。');
-            return;
-        }
-    }
-    if (!p.debugMode && document.pointerLockElement !== canvas) {
-        const locked = await new Promise(resolve => {
-            let settled = false;
-            const finish = value => {
-                if (settled) return;
-                settled = true;
-                document.removeEventListener('pointerlockchange', onChange);
-                clearTimeout(timer);
-                resolve(value);
-            };
-            const onChange = () => finish(document.pointerLockElement === canvas);
-            const timer = setTimeout(() => finish(false), 1500);
-            document.addEventListener('pointerlockchange', onChange);
-        });
-        if (!locked) {
-            showSetupError('鼠标指针锁定未生效，实验未开始。请重新点击开始并允许锁定。');
-            return;
-        }
-    }
-    if (fullscreenPromise && typeof fullscreenPromise.then === 'function') {
-        try { await fullscreenPromise; } catch (err) { console.warn('Fullscreen denied.', err); }
-    }
+        if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+    } catch (_) { /* Keep the explicit fullscreen retry available after setup. */ }
 
     try {
         if (!p.debugMode && storage && !mergedSession) {
@@ -425,8 +381,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (mergedTaskMode()) void initializeTask();
 });
 if (document.getElementById('task-start')) {
-    document.getElementById('task-start').addEventListener('click', () => void beginMergedTask());
+    document.getElementById('task-start').addEventListener('click', () => void beginInstructionTask());
 }
+window.CLTInstructionDisplay?.bind(switchScreen, () => experimentPhase === 'instructions');
 
 
 function showSetupError(message) {
@@ -436,24 +393,19 @@ function showSetupError(message) {
     el.classList.remove('hidden');
 }
 
-async function beginMergedTask() {
-    if (!mergedTaskMode() || experimentPhase !== 'instructions') return;
+async function beginInstructionTask() {
+    if (experimentPhase !== 'instructions' || !window.CLTInstructionDisplay.isFullscreen()) return;
     experimentPhase = 'awaiting_permissions';
     const error = document.getElementById('task-start-error');
     error.textContent = '';
     switchScreen('experiment');
     try {
         let lockPromise;
-        // 两项权限申请由此页面的真实用户手势触发，先申请鼠标锁定。
+        // The instruction gate already owns fullscreen. Apply only Pointer Lock here.
         if (!p.debugMode) {
             if (typeof canvas.requestPointerLock !== 'function') throw new Error('此浏览器不支持指针锁定。');
             lockPromise = canvas.requestPointerLock();
         }
-        let fullscreenPromise;
-        try {
-            if (document.documentElement.requestFullscreen) fullscreenPromise = document.documentElement.requestFullscreen();
-        } catch (_) { /* 只要指针锁定生效，仍可继续。 */ }
-        if (fullscreenPromise) fullscreenPromise.catch(() => {});
         if (lockPromise && typeof lockPromise.then === 'function') await lockPromise;
         if (!p.debugMode && document.pointerLockElement !== canvas) {
             const locked = await new Promise(resolve => {
@@ -471,15 +423,15 @@ async function beginMergedTask() {
             });
             if (!locked) throw new Error('指针锁定未生效。');
         }
-        if (fullscreenPromise) await fullscreenPromise.catch(() => {});
+        if (!window.CLTInstructionDisplay.isFullscreen()) throw new Error('浏览器已退出全屏。');
     } catch (err) {
-        window.CDTMerged.releaseDisplay();
-        switchScreen('instructions');
+        if (document.pointerLockElement === canvas) document.exitPointerLock?.();
         experimentPhase = 'instructions';
+        window.CLTInstructionDisplay.render(switchScreen);
         error.textContent = '实验未开始：' + err.message + ' 请用 Chrome 或 Edge 允许锁定后，再点击开始。';
         return;
     }
-    if (p.debugMode) startFormal();
+    if (p.debugMode || resumeStartBlock > 1) startFormal();
     else startPractice();
 }
 
@@ -494,8 +446,8 @@ window.addEventListener('keydown', (e) => {
 
     if (experimentPhase === 'subjectid_confirm' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
-        switchScreen('instructions');
         experimentPhase = 'instructions';
+        window.CLTInstructionDisplay.render(switchScreen);
         return;
     }
     if (experimentPhase === 'feedback' && (e.code === 'Space' || e.key === ' ')) {
@@ -503,12 +455,10 @@ window.addEventListener('keydown', (e) => {
         void finishExperiment();
         return;
     }
-    if (mergedTaskMode() && experimentPhase === 'instructions') return;
     if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
+        if (e.target?.id === 'enter-instruction-fullscreen') return;
         e.preventDefault();
-        // 调试组跳过练习直接进正式流程；续做组沿用既有跳过逻辑。
-        if (p.debugMode || resumeStartBlock > 1) startFormal();
-        else startPractice();
+        void beginInstructionTask();
     } else if (experimentPhase === 'practice_end' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
         startFormal();
@@ -579,7 +529,7 @@ window.addEventListener('keydown', (e) => {
     // 仅在保存阶段放行下载链接的 Enter，保留作答阶段的防误触规则。
     if (e.key === 'Enter' &&
         ((experimentPhase === 'partial' && e.target?.id === 'partial-download') ||
-         (experimentPhase === 'instructions' && e.target?.id === 'task-start'))) return;
+         (experimentPhase === 'instructions' && ['task-start', 'enter-instruction-fullscreen'].includes(e.target?.id)))) return;
     if (e.key === 'Enter' && (experimentPhase === 'upload' || experimentPhase === 'finished') &&
         (e.target?.id === 'upload-manual-download-link' || e.target?.id === 'manual-download-link')) return;
     if (e.key === 'Escape') {                              // 屏蔽 Esc 退出全屏
@@ -2056,7 +2006,7 @@ function interruptSession(reason) {
     const activeTrial = phase === 'trial_running' || phase === 'trial_response';
     const activeSession = activeTrial || phase === 'trial_locked' || phase === 'practice_running' ||
         phase === 'practice_response' || phase === 'practice_locked' || phase === 'practice_end' ||
-        phase === 'break_countdown' || phase === 'break_wait' || phase === 'instructions' || phase === 'subjectid_confirm';
+        phase === 'break_countdown' || phase === 'break_wait';
     if (!activeSession || sessionInterrupted) return;
 
     sessionInterrupted = true;
@@ -2084,9 +2034,17 @@ document.addEventListener('pointerlockchange', () => {
     if (wasLocked && !pointerLocked) interruptSession('pointer_lock_lost');
 });
 
-document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement) interruptSession('fullscreen_exit');
-});
+function onInstructionFullscreenChange() {
+    const fullscreen = window.CLTInstructionDisplay.isFullscreen();
+    if (experimentPhase === 'instructions') {
+        window.CLTInstructionDisplay.render(switchScreen);
+        // No trials or pointer lock have started during instructions.
+        return;
+    }
+    if (!fullscreen) interruptSession('fullscreen_exit');
+}
+document.addEventListener('fullscreenchange', onInstructionFullscreenChange);
+document.addEventListener('clt-wrapper-fullscreenchange', onInstructionFullscreenChange);
 
 // ============================================================
 //  getStimLocs — 圆环随机位置（compare 版 CDT / CLT 统一布局）
