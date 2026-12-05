@@ -9,6 +9,7 @@ FILES = [
     'jatos.html', 'jatos-frame.css', 'jatos-bridge.js',
     'index.html', 'between-rest.html', 'merged-session.js', 'merged-rest.js',
     'merged-export.js', 'replacement-colors.js', 'shell.js', 'style.css',
+    'instructions.js', 'instructions.css', 'entry-display.js',
     'traditional/index.html', 'traditional/clt.js', 'traditional/style.css',
     'compare/index.html', 'compare/exp1_clt_compare.js', 'compare/style.css',
     'compare/src/storage/index.js', 'compare/src/storage/supabase-storage.js',

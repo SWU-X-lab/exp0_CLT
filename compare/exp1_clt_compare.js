@@ -75,7 +75,7 @@ const SESSION_ID = (globalThis.crypto && typeof globalThis.crypto.randomUUID ===
 
 // 运行版本标记（与 exp1_clt.html 中 exp1_clt.js?v= 保持一致）：
 // 用于确认浏览器实际加载的是最新代码，而非缓存里的旧版本
-const EXP1_CLT_BUILD = '20261204-clt-compare';
+const EXP1_CLT_BUILD = '20261205-clt-compare';
 console.log('[exp1_clt] build ' + EXP1_CLT_BUILD + ' loaded');
 
 // 页面版本核对：与 html 的 PAGE_BUILD 不一致时告警
@@ -276,6 +276,7 @@ function mergedTaskMode() {
     return !!(window.CDTMerged && window.CDTMerged.isMerged());
 }
 async function initializeTask() {
+    if (experimentPhase !== 'setup') return;
     const form = document.getElementById('setup-form');
     if (!mergedTaskMode() && !form.reportValidity()) return;
 
@@ -288,6 +289,7 @@ async function initializeTask() {
         return;
     }
     p.subGroup = mergedSession ? Number(mergedSession.group) : Number(subGroupValue);
+    experimentPhase = 'initializing';
 
     const subjectID = mergedSession
         ? mergedSession.subjectID
@@ -330,58 +332,9 @@ async function initializeTask() {
     if (mergedSession) {
         document.getElementById('standalone-start-instructions').classList.add('hidden');
         document.getElementById('task-start').classList.remove('hidden');
-        switchScreen('instructions');
         experimentPhase = 'instructions';
+        window.CLTInstructionDisplay.render(switchScreen);
         return;
-    }
-
-    let lockPromise = null;
-    if (!p.debugMode) {
-        if (!canvas.requestPointerLock) {
-            showSetupError('当前浏览器不支持鼠标指针锁定，请使用最新版 Chrome 或 Edge。');
-            return;
-        }
-        try {
-            lockPromise = canvas.requestPointerLock();
-        } catch (err) {
-            showSetupError('无法锁定鼠标指针，请允许浏览器锁定鼠标后重试。');
-            return;
-        }
-    }
-    let fullscreenPromise = null;
-    // 调试和正式模式都请求全屏；该调用位于开始按钮的用户交互流程内。
-    try {
-        if (document.documentElement.requestFullscreen) {
-            fullscreenPromise = document.documentElement.requestFullscreen();
-        }
-    } catch (err) { console.warn('Fullscreen denied.', err); }
-    if (lockPromise && typeof lockPromise.then === 'function') {
-        try { await lockPromise; } catch (err) {
-            showSetupError('浏览器未允许锁定鼠标指针，实验未开始。请重新点击开始并允许锁定。');
-            return;
-        }
-    }
-    if (!p.debugMode && document.pointerLockElement !== canvas) {
-        const locked = await new Promise(resolve => {
-            let settled = false;
-            const finish = value => {
-                if (settled) return;
-                settled = true;
-                document.removeEventListener('pointerlockchange', onChange);
-                clearTimeout(timer);
-                resolve(value);
-            };
-            const onChange = () => finish(document.pointerLockElement === canvas);
-            const timer = setTimeout(() => finish(false), 1500);
-            document.addEventListener('pointerlockchange', onChange);
-        });
-        if (!locked) {
-            showSetupError('鼠标指针锁定未生效，实验未开始。请重新点击开始并允许锁定。');
-            return;
-        }
-    }
-    if (fullscreenPromise && typeof fullscreenPromise.then === 'function') {
-        try { await fullscreenPromise; } catch (err) { console.warn('Fullscreen denied.', err); }
     }
 
     try {
@@ -395,6 +348,7 @@ async function initializeTask() {
         console.error('[CLT storage] initialization failed:', err);
         if (storage && storage.backendName === 'jatos') {
             showSetupError('JATOS 初始化失败，实验尚未开始。请联系实验管理员。');
+            experimentPhase = 'setup';
             return;
         }
     }
@@ -424,9 +378,6 @@ document.getElementById('start-btn').addEventListener('click', initializeTask);
 document.addEventListener('DOMContentLoaded', () => {
     if (mergedTaskMode()) void initializeTask();
 });
-if (document.getElementById('task-start')) {
-    document.getElementById('task-start').addEventListener('click', () => void beginMergedTask());
-}
 
 
 function showSetupError(message) {
@@ -436,50 +387,50 @@ function showSetupError(message) {
     el.classList.remove('hidden');
 }
 
-async function beginMergedTask() {
-    if (!mergedTaskMode() || experimentPhase !== 'instructions') return;
+async function requestTaskPointerLock() {
+    if (p.debugMode) return;
+    if (typeof canvas.requestPointerLock !== 'function') throw new Error('此浏览器不支持指针锁定。');
+    const request = canvas.requestPointerLock();
+    if (request && typeof request.then === 'function') await request;
+    if (document.pointerLockElement === canvas) return;
+    const locked = await new Promise(resolve => {
+        const onChange = () => check(true);
+        const onError = () => check(false);
+        function check(ok) {
+            clearTimeout(timeout);
+            document.removeEventListener('pointerlockchange', onChange);
+            document.removeEventListener('pointerlockerror', onError);
+            resolve(ok && document.pointerLockElement === canvas);
+        }
+        const timeout = setTimeout(onError, 1500);
+        document.addEventListener('pointerlockchange', onChange);
+        document.addEventListener('pointerlockerror', onError);
+    });
+    if (!locked) throw new Error('指针锁定未生效。');
+}
+
+async function beginInstructionTask() {
+    if (experimentPhase !== 'instructions') return;
     experimentPhase = 'awaiting_permissions';
     const error = document.getElementById('task-start-error');
     error.textContent = '';
-    switchScreen('experiment');
     try {
-        let lockPromise;
-        // 两项权限申请由此页面的真实用户手势触发，先申请鼠标锁定。
-        if (!p.debugMode) {
-            if (typeof canvas.requestPointerLock !== 'function') throw new Error('此浏览器不支持指针锁定。');
-            lockPromise = canvas.requestPointerLock();
-        }
-        let fullscreenPromise;
-        try {
-            if (document.documentElement.requestFullscreen) fullscreenPromise = document.documentElement.requestFullscreen();
-        } catch (_) { /* 只要指针锁定生效，仍可继续。 */ }
-        if (fullscreenPromise) fullscreenPromise.catch(() => {});
-        if (lockPromise && typeof lockPromise.then === 'function') await lockPromise;
-        if (!p.debugMode && document.pointerLockElement !== canvas) {
-            const locked = await new Promise(resolve => {
-                const onChange = () => check(true);
-                const onError = () => check(false);
-                function check(ok) {
-                    clearTimeout(timeout);
-                    document.removeEventListener('pointerlockchange', onChange);
-                    document.removeEventListener('pointerlockerror', onError);
-                    resolve(ok && document.pointerLockElement === canvas);
-                }
-                const timeout = setTimeout(onError, 1500);
-                document.addEventListener('pointerlockchange', onChange);
-                document.addEventListener('pointerlockerror', onError);
-            });
-            if (!locked) throw new Error('指针锁定未生效。');
-        }
-        if (fullscreenPromise) await fullscreenPromise.catch(() => {});
+        switchScreen('experiment');
+        const lockPromise = requestTaskPointerLock();
+        const fullscreenPromise = window.CLTInstructionDisplay.enter();
+        // Settle both requests before cleanup so a late lock cannot outlive a denied fullscreen request.
+        const permissions = await Promise.allSettled([lockPromise, fullscreenPromise]);
+        const denied = permissions.find(result => result.status === 'rejected');
+        if (denied) throw denied.reason;
+        if (!window.CLTInstructionDisplay.isFullscreen()) throw new Error('浏览器已退出全屏。');
     } catch (err) {
-        window.CDTMerged.releaseDisplay();
-        switchScreen('instructions');
+        if (document.pointerLockElement === canvas) document.exitPointerLock?.();
         experimentPhase = 'instructions';
-        error.textContent = '实验未开始：' + err.message + ' 请用 Chrome 或 Edge 允许锁定后，再点击开始。';
+        window.CLTInstructionDisplay.render(switchScreen);
+        error.textContent = '实验未开始：' + err.message + ' 请用 Chrome 或 Edge 允许锁定后，再按 SPACE 开始。';
         return;
     }
-    if (p.debugMode) startFormal();
+    if (p.debugMode || resumeStartBlock > 1) startFormal();
     else startPractice();
 }
 
@@ -492,10 +443,15 @@ function switchScreen(screenName) {
 window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
 
+    if (experimentPhase === 'setup' && (e.code === 'Space' || e.key === ' ')) {
+        e.preventDefault();
+        document.getElementById('start-btn').click();
+        return;
+    }
     if (experimentPhase === 'subjectid_confirm' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
-        switchScreen('instructions');
         experimentPhase = 'instructions';
+        window.CLTInstructionDisplay.render(switchScreen);
         return;
     }
     if (experimentPhase === 'feedback' && (e.code === 'Space' || e.key === ' ')) {
@@ -503,12 +459,9 @@ window.addEventListener('keydown', (e) => {
         void finishExperiment();
         return;
     }
-    if (mergedTaskMode() && experimentPhase === 'instructions') return;
     if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
-        // 调试组跳过练习直接进正式流程；续做组沿用既有跳过逻辑。
-        if (p.debugMode || resumeStartBlock > 1) startFormal();
-        else startPractice();
+        void beginInstructionTask();
     } else if (experimentPhase === 'practice_end' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
         startFormal();
@@ -908,6 +861,7 @@ async function runPracticeTrial() {
 }
 
 async function showStudyArrayPractice(condition) {
+    if (!window.CLTInstructionDisplay.isFullscreen()) { interruptSession('fullscreen_exit'); return; }
     // 一次算好并冻结本试次的视觉计划：记忆阵列 / 探测阵列 / 位置 / 标签
     // 计划内已保证「有且只有一个方块变色」且「新颜色不在记忆阵列中出现」
     const plan = buildProbePlan(condition.setSize);
@@ -931,6 +885,7 @@ async function showStudyArrayPractice(condition) {
 }
 
 function showTestArrayPractice(plan) {
+    if (!window.CLTInstructionDisplay.isFullscreen()) { interruptSession('fullscreen_exit'); return; }
     probeSnapshot = { locs: plan.locs, colorIdx: plan.probeColors };
     clickedItemIndexCircle = -1;
     resetVirtualCursor();
@@ -1134,6 +1089,7 @@ async function runTrial() {
 }
 
 async function showStudyArray(condition) {
+    if (!window.CLTInstructionDisplay.isFullscreen()) { interruptSession('fullscreen_exit'); return; }
     // 一次算好并冻结本试次的视觉计划：记忆阵列 / 探测阵列 / 位置 / 标签
     // 计划内已保证「有且只有一个方块变色」且「新颜色不在记忆阵列中出现」
     const plan = buildProbePlan(condition.setSize, condition.replacementColor);
@@ -1141,6 +1097,7 @@ async function showStudyArray(condition) {
     applyPlanToGlobals(plan);
 
     trialData.itemLocs = JSON.stringify(plan.locs.map(l => [Math.round(l.x), Math.round(l.y)]));
+    trialData.mouseHitChangeTarget = null;
     trialData.itemColors = JSON.stringify(plan.memColors);
 
     // 学习阵列（仅方块，无标签）
@@ -1170,6 +1127,7 @@ async function showStudyArray(condition) {
 }
 
 function showTestArray(plan) {
+    if (!window.CLTInstructionDisplay.isFullscreen()) { interruptSession('fullscreen_exit'); return; }
     probeSnapshot = { locs: plan.locs, colorIdx: plan.probeColors };
     clickedItemIndexCircle = -1;
     resetVirtualCursor();
@@ -1200,6 +1158,7 @@ function recordResponse(responseNum) {
 
     // 记录被试选择颜色与正确颜色的 RGB（色块无固定数字标签，以颜色为准）
     const clickedItemIdx = clickedItemIndexCircle;
+    trialData.mouseHitChangeTarget = timedOut ? 0 : Number(clickedItemIdx >= 0 && clickedItemIdx === trialPlan?.changeIdx);
     const clickedColorIdx = clickedItemIdx >= 0
         ? (trialPlan?.probeColors[clickedItemIdx] ?? null)
         : null;
@@ -1312,7 +1271,7 @@ function endBlock() {
     if (currentBlock < runtimeNumBlocks) {
         showBreakScreen(blockAcc);
     } else {
-        if (mergedTaskMode()) {
+        if (mergedTaskMode() && !window.CDTMerged.isFirstTask()) {
             switchScreen('feedback');
             experimentPhase = 'feedback';
             window.CDTMerged.showTaskFeedback(blockAcc, taskAccuracyPct());
@@ -1771,7 +1730,8 @@ const TRIAL_EXPORT_COLUMNS = [
     { header: 'CursorEndX',                 get: (d) => exportNum(d.cursorEndX) },
     { header: 'CursorEndY',                 get: (d) => exportNum(d.cursorEndY) },
     { header: 'CursorTravelPx',             get: (d) => exportNum(d.cursorTravelPx) },
-    { header: 'InterruptionReason', text: true, get: (d) => d.interruptionReason }
+    { header: 'InterruptionReason', text: true, get: (d) => d.interruptionReason },
+    { header: 'MouseHitChangeTarget',          get: (d) => exportNum(d.mouseHitChangeTarget) }
 ];
 
 // --- Sheet 2（K Values）---
@@ -2056,7 +2016,7 @@ function interruptSession(reason) {
     const activeTrial = phase === 'trial_running' || phase === 'trial_response';
     const activeSession = activeTrial || phase === 'trial_locked' || phase === 'practice_running' ||
         phase === 'practice_response' || phase === 'practice_locked' || phase === 'practice_end' ||
-        phase === 'break_countdown' || phase === 'break_wait' || phase === 'instructions' || phase === 'subjectid_confirm';
+        phase === 'break_countdown' || phase === 'break_wait';
     if (!activeSession || sessionInterrupted) return;
 
     sessionInterrupted = true;
@@ -2067,7 +2027,7 @@ function interruptSession(reason) {
     if (activeTrial) {
         Object.assign(trialData, {
             rt: null, response: null, timeout: false, accuracy: null,
-            TrialStatus: 'interrupted', CountedInK: 0, interruptionReason: reason
+            TrialStatus: 'interrupted', CountedInK: 0, interruptionReason: reason, mouseHitChangeTarget: null
         });
         if (phase === 'trial_response') captureCursorData(trialData, false);
         stimData.push({ ...trialData });
@@ -2084,9 +2044,17 @@ document.addEventListener('pointerlockchange', () => {
     if (wasLocked && !pointerLocked) interruptSession('pointer_lock_lost');
 });
 
-document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement) interruptSession('fullscreen_exit');
-});
+function onInstructionFullscreenChange() {
+    const fullscreen = window.CLTInstructionDisplay.isFullscreen();
+    if (experimentPhase === 'instructions') {
+        window.CLTInstructionDisplay.render(switchScreen);
+        // No trials or pointer lock have started during instructions.
+        return;
+    }
+    if (!fullscreen) interruptSession('fullscreen_exit');
+}
+document.addEventListener('fullscreenchange', onInstructionFullscreenChange);
+document.addEventListener('clt-wrapper-fullscreenchange', onInstructionFullscreenChange);
 
 // ============================================================
 //  getStimLocs — 圆环随机位置（compare 版 CDT / CLT 统一布局）

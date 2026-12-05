@@ -4,7 +4,8 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const script = fs.readFileSync(path.join(__dirname, '..', 'exp1_clt_compare.js'), 'utf8');
+const script = ['../../instructions.js', '../exp1_clt_compare.js']
+    .map(file => fs.readFileSync(path.join(__dirname, file), 'utf8')).join('\n');
 function app({ realExport = false, onSave = null, workbookError = null, autoDownloadError = null } = {}) {
     const calls = [];
     const captured = { autoClicks: 0, workbooks: [] };
@@ -94,7 +95,7 @@ const start = async (a, group, code) => {
     a.node('participantCode').value = code;
     await a.listeners['start-btn:click']();
 };
-const probe = a => a.run("trialData = { setSize: 4, studyDuration: 250, block: 2, TrialGlobal: 21 }; labelMap = [0,1,2,3]; probeColorArr = [1,2,3,4]; correctLabel = 1; changeColorIdx = 1; showTestArray({ locs: [{x:410,y:300}], probeColors:[1] });");
+const probe = a => a.run("document.fullscreenElement = document.documentElement; if (!p.debugMode) canvas.requestPointerLock(); trialData = { setSize: 4, studyDuration: 250, block: 2, TrialGlobal: 21 }; labelMap = [0,1,2,3]; probeColorArr = [1,2,3,4]; correctLabel = 1; changeColorIdx = 1; showTestArray({ locs: [{x:410,y:300}], probeColors:[1] });");
 
 test('空条件 / 全超时 / 真正零正确率 / 浏览器中断分别统计', () => {
     const a = app();
@@ -166,12 +167,14 @@ test('正式匿名码自动生成，运行会话独立，点击坐标及距离�
     assert.notEqual(a.run('p.rndSeed'), b.run('p.rndSeed'));
     assert.notEqual(a.run('SESSION_ID'), b.run('SESSION_ID'));
     probe(a);
+    a.run('trialPlan = { changeIdx: 0, probeColors: [1] };');
     a.listeners['window:mousemove']({ movementX: 10, movementY: 0, clientX: 0, clientY: 0 });
     a.listeners['expCanvas:mousedown']({ button: 0, preventDefault() {} });
     const trial = row(a.run('stimData[0]'));
     assert.equal(trial.TrialStatus, 'valid');
     assert.equal(trial.TrialGlobal, 21);
     assert.equal(trial.clickedItemIndex, 0);
+    assert.equal(trial.mouseHitChangeTarget, 1);
     assert.equal(trial.cursorStartX, 400);
     assert.equal(trial.cursorEndX, 410);
     assert.equal(trial.cursorTravelPx, 10);
@@ -196,6 +199,7 @@ test('探测中失去鼠标锁或切后台只记录一次中断并取消超时',
         assert.equal(interrupted[0].TrialStatus, 'interrupted');
         assert.equal(interrupted[0].timeout, false);
         assert.equal(interrupted[0].accuracy, null);
+        assert.equal(interrupted[0].mouseHitChangeTarget, null);
         assert.ok(interrupted[0].interruptionReason);
         assert.equal(a.calls.find(([name]) => name === 'finishExperiment')[1].successful, false);
         assert.ok(!a.calls.some(([name]) => name === 'clearProgress'));
@@ -235,6 +239,7 @@ test('正式组：未完成的云端保存不阻塞本地工作簿、上传页�
     assert.match(xlsx.SubjectID, /^T\d{5}$/);
     assert.equal(xlsx.TrialGlobal, 21);
     assert.equal(xlsx.TrialStatus, 'timeout');
+    assert.equal(xlsx.MouseHitChangeTarget, 0);
     assert.equal(a.node('upload-manual-download-link').href, 'blob:local-first');
     assert.equal(a.node('manual-download-link').href, 'blob:local-first');
     for (const [id, key, prevented] of [
@@ -287,4 +292,14 @@ test('正式组：未选本地导出或工作簿失败时仍保存云端且无�
         assert.match(a.node('finished-text').innerText,
             workbookError ? /本地 Excel：生成失败[\s\S]*云端：数据上传服务器成功/ : /本地 Excel：未选择导出[\s\S]*云端：数据上传服务器成功/);
     }
+});
+
+
+test('鼠标点击非目标色块独立记录为未命中，导出数值0不变为空', async () => {
+    const a = app();
+    await start(a, '1', 'Stable-42');
+    probe(a);
+    a.run('trialPlan = { changeIdx: 1, probeColors: [1,2] }; clickedItemIndexCircle = 0; recordResponse(1);');
+    assert.equal(a.run('stimData[0].mouseHitChangeTarget'), 0);
+    assert.equal(a.run("TRIAL_EXPORT_COLUMNS.find(c => c.header === 'MouseHitChangeTarget').get(stimData[0])"), 0);
 });

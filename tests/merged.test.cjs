@@ -109,7 +109,8 @@ test('session staging stores workbook and counts without duplicating trials', ()
     assert.equal(saved.tasks.compare.interruptionReason, 'pointer_lock_lost');
     assert.equal(saved.tasks.compare.trials, undefined);
     assert.equal(location.href, '');
-    const full = Array.from({ length: 60 }, (_, i) => ({ TrialGlobal: i + 1, setSize: i % 2 ? 4 : 6, TrialStatus: 'timeout' }));
+    const full = Array.from({ length: 60 }, (_, i) => ({ TrialGlobal: i + 1, block: Math.ceil((i + 1) / 20),
+        setSize: i % 2 ? 4 : 6, accuracy: (i + 1) % 3 ? 1 : 0, TrialStatus: 'valid' }));
     const duplicate = full.map(trial => ({ ...trial }));
     duplicate[0].TrialGlobal = duplicate[1].TrialGlobal;
     assert.equal(api.finishTask(duplicate), null);
@@ -117,6 +118,7 @@ test('session staging stores workbook and counts without duplicating trials', ()
     api.finishTask(full);
     assert.equal(api.readSession().tasks.compare.verifiedComplete, true);
     assert.equal(api.readSession().tasks.compare.trialCount, 60);
+    assert.deepEqual(JSON.parse(JSON.stringify(api.readSession().tasks.compare.feedback)), { blockAccuracy: 65, taskAccuracy: 67 });
     assert.match(location.href, /between-rest\.html/);
 });
 
