@@ -56,7 +56,7 @@
 
 // 运行版本标记（与 clt.html 中 clt.js?v= 保持一致）：
 // 用于确认浏览器实际加载的是最新代码，而非缓存里的旧版本
-const CLT_BUILD = '20261204-clt-traditional';
+const CLT_BUILD = '20261205-clt-traditional';
 console.log('[CLT] build ' + CLT_BUILD + ' loaded');
 
 // 在设置页显示当前 build（确认浏览器加载的是最新代码，而非缓存中的旧版）
@@ -282,6 +282,7 @@ function mergedTaskMode() {
     return !!(window.CDTMerged && window.CDTMerged.isMerged());
 }
 async function initializeTask() {
+    if (experimentPhase !== 'setup') return;
     const form = document.getElementById('setup-form');
     if (!mergedTaskMode() && !form.reportValidity()) return;
 
@@ -309,6 +310,7 @@ async function initializeTask() {
         return;
     }
     if (subjectIDInput) subjectIDInput.value = p.subjectID;
+    experimentPhase = 'initializing';
     p.rndSeed = p.subGroup === 0 ? participantSeed('00000') : participantSeed(p.subjectID);
     p.saveLocal = true; // 保存到本地始终开启（复选框已隐藏，网页端数据库 + 本地均保存）
 
@@ -342,35 +344,32 @@ async function initializeTask() {
     if (mergedSession) {
         document.getElementById('standalone-start-instructions').classList.add('hidden');
         document.getElementById('task-start').classList.remove('hidden');
-        switchScreen('instructions');
         experimentPhase = 'instructions';
+        window.CLTInstructionDisplay.render(switchScreen);
         return;
     }
 
-    try {
-        if (document.documentElement.requestFullscreen) {
-            await document.documentElement.requestFullscreen();
-        }
-    } catch (err) { console.log("Fullscreen denied."); }
-
-    switchScreen('instructions');
     experimentPhase = 'instructions';
+    window.CLTInstructionDisplay.render(switchScreen);
 }
 document.getElementById('start-btn').addEventListener('click', initializeTask);
 document.addEventListener('DOMContentLoaded', () => {
     if (mergedTaskMode()) void initializeTask();
 });
-if (document.getElementById('task-start')) {
-    document.getElementById('task-start').addEventListener('click', () => void beginMergedTask());
-}
 
 
-async function beginMergedTask() {
-    if (!mergedTaskMode() || experimentPhase !== 'instructions') return;
+async function beginInstructionTask() {
+    if (experimentPhase !== 'instructions') return;
     experimentPhase = 'awaiting_permissions';
+    const error = document.getElementById('task-start-error');
+    error.textContent = '';
     try {
-        if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
-    } catch (_) { /* 键盘任务仍可进行。 */ }
+        await window.CLTInstructionDisplay.enter();
+    } catch (err) {
+        experimentPhase = 'instructions';
+        error.textContent = '实验未开始：' + err.message + ' 请按 SPACE 重试。';
+        return;
+    }
     if (p.debugMode) startFormal();
     else startPractice();
 }
@@ -388,6 +387,11 @@ window.addEventListener('keydown', (e) => {
     // 并触发多条并行的试次流程，导致界面上出现「多个色块同时变色」。
     if (e.repeat || document.hidden) return;
 
+    if (experimentPhase === 'setup' && (e.code === 'Space' || e.key === ' ')) {
+        e.preventDefault();
+        document.getElementById('start-btn').click();
+        return;
+    }
     if (experimentPhase === 'interruption_pause' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
         const resume = resumeAfterInterruption;
@@ -402,9 +406,7 @@ window.addEventListener('keydown', (e) => {
     }
     if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
-        if (mergedTaskMode()) { void beginMergedTask(); return; }
-        if (p.debugMode) startFormal();
-        else startPractice();
+        void beginInstructionTask();
     } else if (experimentPhase === 'practice_response') {
         let slot = keyToLabelSlot(e.key);
         if (slot > 0) {
@@ -616,6 +618,7 @@ async function runPracticeTrial() {
 }
 
 async function showStudyArrayPractice(condition, epoch) {
+    if (!hasExperimentFocus()) { interruptActiveTrial('fullscreen_exit'); return; }
     // 一次算好并冻结本试次的视觉计划：记忆阵列 / 探测阵列 / 位置 / 标签
     // 计划内已保证「有且只有一个方块变色」且「新颜色不在记忆阵列中出现」
     const plan = buildProbePlan(condition.setSize);
@@ -805,6 +808,7 @@ async function runTrial() {
 }
 
 async function showStudyArray(condition, epoch) {
+    if (!hasExperimentFocus()) { interruptActiveTrial('fullscreen_exit'); return; }
     // 一次算好并冻结本试次的视觉计划：记忆阵列 / 探测阵列 / 位置 / 标签
     // 计划内已保证「有且只有一个方块变色」且「新颜色不在记忆阵列中出现」
     const plan = buildProbePlan(condition.setSize, condition.replacementColor);
@@ -845,10 +849,10 @@ const RESPONSE_LIMIT_MS = 4000;
 let responseTimer = null;
 let trialEpoch = 0;
 let resumeAfterInterruption = null;
-let wasFullscreen = Boolean(document.fullscreenElement);
 
 function hasExperimentFocus() {
-    return !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus());
+    return window.CLTInstructionDisplay.isFullscreen() && !document.hidden &&
+        (typeof document.hasFocus !== 'function' || document.hasFocus());
 }
 
 function pauseForInterruption(resume) {
@@ -899,11 +903,20 @@ document.addEventListener('visibilitychange', () => {
     if (document.hidden) interruptActiveTrial('visibility_hidden');
 });
 window.addEventListener('blur', () => interruptActiveTrial('window_blur'));
-document.addEventListener('fullscreenchange', () => {
-    const fullscreen = Boolean(document.fullscreenElement);
-    if (wasFullscreen && !fullscreen) interruptActiveTrial('fullscreen_exit');
-    wasFullscreen = fullscreen;
-});
+function onInstructionFullscreenChange() {
+    const fullscreen = window.CLTInstructionDisplay.isFullscreen();
+    if (experimentPhase === 'instructions') window.CLTInstructionDisplay.render(switchScreen);
+    else if (!fullscreen) interruptActiveTrial('fullscreen_exit');
+}
+document.addEventListener('fullscreenchange', onInstructionFullscreenChange);
+document.addEventListener('clt-wrapper-fullscreenchange', onInstructionFullscreenChange);
+document.addEventListener('keydown', event => {
+    if (event.code !== 'Space' || event.repeat || !event.isTrusted || window.CLTInstructionDisplay.isFullscreen()) return;
+    if (!['interruption_pause', 'practice_end', 'break_countdown', 'break_wait'].includes(experimentPhase)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void window.CLTInstructionDisplay.enter().catch(() => {});
+}, true);
 
 function showTestArray(plan) {
     drawBackground(); drawFixation();
@@ -1039,7 +1052,7 @@ function endBlock() {
     if (currentBlock < runtimeNumBlocks) {
         showBreakScreen(blockAcc);
     } else {
-        if (mergedTaskMode()) {
+        if (mergedTaskMode() && !window.CDTMerged.isFirstTask()) {
             switchScreen('feedback');
             experimentPhase = 'feedback';
             window.CDTMerged.showTaskFeedback(blockAcc, taskAccuracyPct());

@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
+    <script src="../entry-display.js?v=20261205-after-instructions"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!-- 禁止缓存：避免浏览器使用旧版 compare 页面或脚本 -->
     <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
@@ -10,9 +11,10 @@
     <meta http-equiv="Expires" content="0">
     <title>变化定位任务 · compare 版 (Change Localization Task)</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="../instructions.css?v=20261205-space-hit">
     <!-- 页面版本号：与 exp1_clt_compare.js 的 EXP1_CLT_BUILD 保持一致，用于检测浏览器是否缓存了旧脚本 -->
     <script>
-        window.EXP1_CLT_PAGE_BUILD = '20261204-clt-compare';
+        window.EXP1_CLT_PAGE_BUILD = '20261205-clt-compare';
         window.CLT_STORAGE_BACKEND = 'supabase';
     </script>
     <!-- Excel 导出库：直接使用合并库内的同一份本地脚本 -->
@@ -44,7 +46,8 @@
                     <input type="text" id="subjectID" readonly placeholder="开始实验后自动生成">
                 </div>
 
-                <button type="button" id="start-btn" class="btn primary">开始实验</button>
+                <button type="button" id="start-btn" class="btn primary hidden" hidden tabindex="-1" aria-hidden="true">开始实验</button>
+                <p class="start-hint" id="setup-start-hint">信息填写完成后，按 SPACE 开始实验</p>
             </form>
         </div>
     </div>
@@ -62,7 +65,6 @@
         </div>
     </div>
 
-    <!-- 2. 指导语阶段（匹配 .m 文件 instruct_image_CLT.png 风格：白底+示意图+中文文本） -->
     <div id="instructions-phase" class="screen hidden match-instruct">
         <div class="instruct-container">
             <!-- 断点续做提示：仅当检测到上次未完成进度时显示，告知将从第 N 组继续 -->
@@ -116,23 +118,15 @@
                     </g>
                 </svg>
             </div>
-            <!-- 鼠标版指导语 -->
             <div class="instruct-text">
-                <p class="instruct-title">欢迎参加本次实验！</p>
+                <h1 class="instruct-title">变化定位任务 · 鼠标作答</h1>
                 <div class="instruct-body">
-                    <p>记忆阶段您将会看到【4/6个色块】出现在注视点周围的圆环位置</p>
-                    <p>请集中注意力记住所有色块的颜色和位置</p>
-                    <p>记忆阵列仅呈现 250 毫秒</p>
-                    <div class="blank-line"></div>
-                    <p>请判断探测阶段出现的色块中，哪一个【颜色】发生了变化</p>
-                    <p>探测画面出现时，屏幕<strong>中央注视点</strong>处会出现一个小光标，请<strong>移动鼠标</strong>带动它</p>
-                    <p>请用【鼠标左键】点击您认为发生变化的那个色块</p>
-                    <p>请选择您认为最可能发生变化的那个色块</p>
-                    <p>请在保证正确的前提下尽快做出反应</p>
-                    <p>请在<b>4 秒内</b>做出反应，超时将视为未作答</p>
-                    <div class="blank-line"></div>
+                    <p>请注视屏幕中央。注视点呈现 500 毫秒后，周围的圆环上会出现 <strong>4 或 6 个色块</strong>，持续 250 毫秒。</p>
+                    <p>请记住每个色块的<strong>颜色和位置</strong>。短暂停顿（1000 毫秒）后，会出现探测画面，其中一个色块改变了颜色。</p>
+                    <p>探测画面出现时，小光标从<strong>屏幕中央</strong>开始。请移动鼠标带动光标，用<strong>鼠标左键</strong>点击您认为变色的色块。</p>
+                    <p>请在 <strong>4 秒内</strong>作答，超时视为未作答。</p>
                     <p id="standalone-start-instructions" style="font-weight:bold;">请仔细阅读指导语，理解后按【SPACE】键【开始练习】</p>
-                    <button type="button" id="task-start" class="btn primary hidden">开始本任务</button>
+                    <p id="task-start" class="start-hint hidden">按 SPACE 开始本任务</p>
                     <p id="task-start-error" role="alert"></p>
                 </div>
             </div>
@@ -208,11 +202,12 @@
     </div>
 
     <!-- 版本号用于强制刷新浏览器缓存，每次修改 exp1_clt_compare.js 后请同步递增 -->
-    <script src="../merged-session.js"></script>
+    <script src="../merged-session.js?v=20261205-combined-rest"></script>
     <script src="../replacement-colors.js"></script>
+    <script src="../instructions.js?v=20261205-space-hit"></script>
     <script src="src/storage/supabase-storage.js"></script>
     <script src="src/storage/index.js"></script>
-    <script src="exp1_clt_compare.js?v=20261204-clt-compare"></script>
+    <script src="exp1_clt_compare.js?v=20261205-after-instructions"></script>
 </body>
 
 </html>

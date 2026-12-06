@@ -26,24 +26,52 @@ def state(page):
 
 def prepare(page, url, group, debug):
     page.goto(url)
-    page.select_option('#subGroup', group)
+    assert not page.locator('#debug-entry').count()
+    if group:
+        page.select_option('#subGroup', group)
     number = page.input_value('#subjectID')
-    assert number.startswith(group)
-    assert page.locator('#subjectID').evaluate('(el) => el.readOnly')
-    page.locator('#subjectID').focus()
+    if group:
+        assert number.startswith(group)
+    else:
+        assert number == ''
+    subject = page.locator('#subjectID')
+    subject.fill('invali')
+    assert page.input_value('#subjectID') == number
+    subject.fill('0000')
+    subject.evaluate('el => el.blur()')
     assert page.input_value('#subjectID') == number
     if debug:
-        page.locator('summary').click()
-        page.locator('#debug-code').fill('00000')
-        page.locator('#debug-start').click()
+        subject.focus()
+        if group:
+            subject.fill('00000')
+            page.keyboard.press('Space')
+        else:
+            subject.press_sequentially('00000')
+            assert page.input_value('#subjectID') == '00000'
+            subject.press('Space')
         number = '00000'
     else:
-        page.locator('#start-btn').click()
+        subject.evaluate('el => el.blur()')
+        page.keyboard.press('Space')
     return number
 
 
 def start(page, path, number, debug):
+    page.wait_for_function("window.CLTInstructionDisplay && typeof experimentPhase !== 'undefined' && experimentPhase === 'instructions'")
+    assert page.locator('#enter-instruction-fullscreen').count() == 0
+    assert page.locator('#instruction-entry-phase').count() == 0
     page.wait_for_selector('#instructions-phase')
+    diagram = page.locator('#instructions-phase .instruct-diagram svg')
+    assert diagram.count() == 1 and diagram.is_visible()
+    assert diagram.locator(':scope > g').count() == 4
+    assert diagram.get_attribute('viewBox') == '0 0 620 195'
+    assert diagram.evaluate('''svg => {
+        const rect = svg.getBoundingClientRect();
+        const section = document.getElementById('instructions-phase');
+        return rect.width > 0 && rect.height > 0 && rect.left >= 0 &&
+            rect.right <= section.clientWidth + 1 && section.scrollWidth <= section.clientWidth + 1;
+    }''')
+    assert page.locator('#instructions-phase strong').count() >= 4
     assert f'/{path}/index.html' in page.url, page.url
     assert state(page)['subjectID'] == number
     assert page.evaluate('p.subjectID') == number
@@ -51,7 +79,8 @@ def start(page, path, number, debug):
     # Keep task logic and gating; compress ITI/stimulus waits for the integration test.
     page.clock.install()
     page.evaluate("wait = async () => {}")
-    page.locator('#task-start').click()
+    page.keyboard.press('Space')
+    page.wait_for_function("window.CLTInstructionDisplay.isFullscreen() && experimentPhase !== 'instructions' && experimentPhase !== 'awaiting_permissions'")
     if path == 'compare' and not debug:
         page.wait_for_function("document.pointerLockElement === canvas")
 
@@ -109,6 +138,7 @@ for (let task = 1; task <= 2; task++) {
     assert.equal(taskRows.length,count);
     assert(taskRows.every(r=>r.SubjectID===number && r.Task===name && r.Accuracy===1));
     assert(taskRows.every(r=>r.TrialStatus==='valid' && typeof r.RT === 'number'));
+    if(name==='compare') assert(taskRows.every(r=>r.MouseHitChangeTarget===1));
     assert.equal(taskRows.filter(r=>r.SetSize===4).length,count/2);
     assert.equal(taskRows.filter(r=>r.SetSize===6).length,count/2);
     const colors={};
@@ -150,17 +180,19 @@ def run_complete(browser, url, group, debug):
             if block < 2:
                 page.wait_for_selector('#break-phase')
                 pass_rest(page, None, 'break_countdown', 15, debug)
-        page.wait_for_selector('#final-accuracy-phase')
-        assert '100%' in page.inner_text('#final-acc')
-        assert '100%' in page.inner_text('#final-task-acc')
-        assert not state(page)['tasks'][path]['done']
         if index == 0:
-            page.keyboard.press('Space')
             page.wait_for_url('**/between-rest.html?*')
             assert state(page)['tasks'][path]['verifiedComplete']
+            assert '100%' in page.inner_text('#rest-acc')
+            assert '100%' in page.inner_text('#rest-task-acc')
+            assert page.inner_text('#rest-countdown') == '30'
             page.clock.install()
-            pass_rest(page, f'**/{order[1]}/index.html?*', None, 30, debug)
+            pass_rest(page, f'**/{order[1]}/index.html?*', None, 30, False)
         else:
+            page.wait_for_selector('#final-accuracy-phase')
+            assert '100%' in page.inner_text('#final-acc')
+            assert '100%' in page.inner_text('#final-task-acc')
+            assert not state(page)['tasks'][path]['done']
             with page.expect_download() as info:
                 page.keyboard.press('Space')
             download = info.value
@@ -170,6 +202,51 @@ def run_complete(browser, url, group, debug):
     assert not external, external
     print(f'PASS Chromium {group}, {"debug" if debug else "formal"}: {size * 6} rows')
     context.close()
+
+
+def hidden_without_group(browser, url):
+    page = browser.new_page()
+    assert prepare(page, url, None, True) == '00000'
+    page.wait_for_function("window.CLTInstructionDisplay && typeof experimentPhase !== 'undefined' && experimentPhase === 'instructions'")
+    assert state(page)['group'] == 0
+    page.close()
+    print('PASS hidden debug code typed before choosing group, submitted with Space')
+
+
+def fullscreen_retry(browser, url, group):
+    page = browser.new_page()
+    prepare(page, url, group, False)
+    page.wait_for_selector('#instructions-phase')
+    assert not page.locator('#enter-instruction-fullscreen').count()
+    page.evaluate('document.fullscreenElement ? document.exitFullscreen() : undefined')
+    page.wait_for_function('!document.fullscreenElement')
+    page.evaluate("""() => {
+        const root = document.documentElement;
+        const nativeRequest = root.requestFullscreen.bind(root);
+        root.requestFullscreen = () => {
+            root.requestFullscreen = nativeRequest;
+            return Promise.reject(new Error('injected fullscreen denial'));
+        };
+    }""")
+    page.keyboard.press('Space')
+    page.wait_for_function("experimentPhase === 'instructions' && document.getElementById('task-start-error').textContent.includes('未进入全屏')")
+    assert page.locator('#instructions-phase').is_visible()
+    assert page.evaluate('stimData.length === 0')
+    assert page.evaluate('document.pointerLockElement === null')
+    page.evaluate('document.documentElement.requestFullscreen()')
+    assert page.evaluate('Boolean(document.fullscreenElement)')
+    page.evaluate('document.exitFullscreen()')
+    assert page.locator('#instructions-phase').is_visible()
+    assert page.evaluate("experimentPhase === 'instructions'")
+    path = 'traditional' if group == 'T' else 'compare'
+    assert not state(page)['tasks'][path]['done']
+    assert not page.locator('#partial-phase').is_visible()
+    page.keyboard.press('Space')
+    page.wait_for_function("window.CLTInstructionDisplay.isFullscreen() && experimentPhase !== 'instructions' && experimentPhase !== 'awaiting_permissions'")
+    if path == 'compare':
+        page.wait_for_function('document.pointerLockElement === canvas')
+    page.close()
+    print(f'PASS {path}: instructions stay visible after fullscreen denial/exit; Space retries successfully')
 
 
 def run_interrupted(browser, url):
@@ -204,5 +281,8 @@ if __name__ == '__main__':
             for debug in (False,True):
                 run_complete(browser, url, group, debug)
         run_interrupted(browser, url)
+        hidden_without_group(browser, url)
+        for group in ('T', 'C'):
+            fullscreen_retry(browser, url, group)
         browser.close()
     server.shutdown()
