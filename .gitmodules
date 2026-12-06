@@ -1,6 +1,0 @@
-[submodule "traditional"]
-	path = traditional
-	url = https://github.com/irisakj114/clt_traditional.git
-[submodule "compare"]
-	path = compare
-	url = https://github.com/irisakj114/clt_compare.git
