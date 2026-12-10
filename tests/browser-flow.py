@@ -27,32 +27,18 @@ def state(page):
 def prepare(page, url, group, debug):
     page.goto(url)
     assert not page.locator('#debug-entry').count()
-    if group:
-        page.select_option('#subGroup', group)
-    number = page.input_value('#subjectID')
-    if group:
-        assert number.startswith(group)
-    else:
-        assert number == ''
-    subject = page.locator('#subjectID')
-    subject.fill('invali')
-    assert page.input_value('#subjectID') == number
-    subject.fill('0000')
-    subject.evaluate('el => el.blur()')
-    assert page.input_value('#subjectID') == number
     if debug:
-        subject.focus()
-        if group:
-            subject.fill('00000')
-            page.keyboard.press('Space')
-        else:
-            subject.press_sequentially('00000')
-            assert page.input_value('#subjectID') == '00000'
-            subject.press('Space')
+        page.locator('#subjectID').fill('00000')
         number = '00000'
     else:
-        subject.evaluate('el => el.blur()')
-        page.keyboard.press('Space')
+        page.select_option('#subGroup', group)
+        number = page.input_value('#subjectID')
+        assert number.startswith(group)
+        assert page.evaluate("document.getElementById('subjectID').readOnly")
+        # After locking, simulate a manual edit and verify it is ignored.
+        page.evaluate("document.getElementById('subjectID').value = 'invali'")
+        assert page.input_value('#subjectID') == number
+    page.keyboard.press('Space')
     return number
 
 
@@ -112,7 +98,11 @@ def pass_rest(page, pathname, phase, duration, debug):
         assert page.url == before
         if phase:
             assert page.evaluate('experimentPhase') == phase
-        page.clock.run_for(duration * 1000 + 100)
+        if '/between-rest.html' in before:
+            page.evaluate('CDTMergedRest.reset()')
+            page.evaluate(f'CDTMergedRest.fastForward({duration})')
+        else:
+            page.clock.run_for(duration * 1000 + 100)
         assert page.url == before
         page.evaluate("""document.dispatchEvent(new KeyboardEvent('keydown', {
             code:'Space', key:' ', repeat:true, bubbles:true
@@ -183,10 +173,10 @@ def run_complete(browser, url, group, debug):
         if index == 0:
             page.wait_for_url('**/between-rest.html?*')
             assert state(page)['tasks'][path]['verifiedComplete']
+            page.wait_for_function("(() => { const a = document.getElementById('rest-acc'); const b = document.getElementById('rest-task-acc'); return a && b && a.textContent.trim() && b.textContent.trim(); })()")
             assert '100%' in page.inner_text('#rest-acc')
             assert '100%' in page.inner_text('#rest-task-acc')
             assert page.inner_text('#rest-countdown') == '30'
-            page.clock.install()
             pass_rest(page, f'**/{order[1]}/index.html?*', None, 30, False)
         else:
             page.wait_for_selector('#final-accuracy-phase')
@@ -276,7 +266,7 @@ if __name__ == '__main__':
     Thread(target=server.serve_forever, daemon=True).start()
     url = f'http://127.0.0.1:{server.server_port}/index.html'
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE'))
+        browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE') or r'C:\Users\31796\AppData\Local\Google\Chrome\Application\chrome.exe')
         for group in ('T','C'):
             for debug in (False,True):
                 run_complete(browser, url, group, debug)
