@@ -29,14 +29,16 @@ def prepare(page, url, group, debug):
     assert not page.locator('#debug-entry').count()
     if debug:
         page.locator('#subjectID').fill('00000')
+        if group:
+            page.select_option('#subGroup', group)
         number = '00000'
     else:
         page.select_option('#subGroup', group)
         number = page.input_value('#subjectID')
         assert number.startswith(group)
         assert page.evaluate("document.getElementById('subjectID').readOnly")
-        # After locking, simulate a manual edit and verify it is ignored.
-        page.evaluate("document.getElementById('subjectID').value = 'invali'")
+        # readonly blocks participant keyboard input, not programmatic assignment.
+        page.locator('#subjectID').press('a')
         assert page.input_value('#subjectID') == number
     page.keyboard.press('Space')
     return number
@@ -99,8 +101,8 @@ def pass_rest(page, pathname, phase, duration, debug):
         if phase:
             assert page.evaluate('experimentPhase') == phase
         if '/between-rest.html' in before:
-            page.evaluate('CDTMergedRest.reset()')
-            page.evaluate(f'CDTMergedRest.fastForward({duration})')
+            page.evaluate('CLTMergedRest.reset()')
+            page.evaluate(f'CLTMergedRest.fastForward({duration})')
         else:
             page.clock.run_for(duration * 1000 + 100)
         assert page.url == before
@@ -266,7 +268,7 @@ if __name__ == '__main__':
     Thread(target=server.serve_forever, daemon=True).start()
     url = f'http://127.0.0.1:{server.server_port}/index.html'
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE') or r'C:\Users\31796\AppData\Local\Google\Chrome\Application\chrome.exe')
+        browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE'))
         for group in ('T','C'):
             for debug in (False,True):
                 run_complete(browser, url, group, debug)
