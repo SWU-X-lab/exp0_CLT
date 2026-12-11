@@ -29,6 +29,8 @@ def prepare(page, url, group, debug):
     assert not page.locator('#debug-entry').count()
     if debug:
         page.locator('#subjectID').fill('00000')
+        if group:
+            page.select_option('#subGroup', group)
         number = '00000'
     else:
         page.select_option('#subGroup', group)
@@ -103,7 +105,7 @@ def pass_rest(page, pathname, phase, duration, debug):
         if phase:
             assert page.evaluate('experimentPhase') == phase
         if '/between-rest.html' in before:
-            page.evaluate("() => ((window.CLTMergedRest || window.CDTMergedRest) && window.CLTMergedRest.reset())")
+            page.evaluate("() => { const rest = window.CLTMergedRest || window.CDTMergedRest; if (rest) rest.reset(); }")
             page.evaluate("(seconds) => { const rest = window.CLTMergedRest || window.CDTMergedRest; if (!rest) return; for (let i = 0; i < seconds && rest.currentRest.timeLeft > 0; i++) rest.fastForward(1); }", duration)
         else:
             page.clock.run_for(duration * 1000 + 100)
@@ -272,7 +274,7 @@ if __name__ == '__main__':
     Thread(target=server.serve_forever, daemon=True).start()
     url = f'http://127.0.0.1:{server.server_port}/index.html'
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE') or r'C:\Users\31796\AppData\Local\Google\Chrome\Application\chrome.exe')
+        browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE'))
         for group in ('T','C'):
             for debug in (False,True):
                 run_complete(browser, url, group, debug)
