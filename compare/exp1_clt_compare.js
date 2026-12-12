@@ -388,7 +388,6 @@ function showSetupError(message) {
 }
 
 async function requestTaskPointerLock() {
-    if (p.debugMode) return;
     if (typeof canvas.requestPointerLock !== 'function') throw new Error('此浏览器不支持指针锁定。');
     const request = canvas.requestPointerLock();
     if (request && typeof request.then === 'function') await request;
@@ -411,6 +410,8 @@ async function requestTaskPointerLock() {
 
 async function beginInstructionTask() {
     if (experimentPhase !== 'instructions') return;
+    // 从任务启动起隐藏系统光标，整个实验期间仅显示自绘虚拟光标。
+    document.documentElement.classList.add('task-cursor-hidden');
     experimentPhase = 'awaiting_permissions';
     const error = document.getElementById('task-start-error');
     error.textContent = '';
@@ -425,6 +426,7 @@ async function beginInstructionTask() {
         if (!window.CLTInstructionDisplay.isFullscreen()) throw new Error('浏览器已退出全屏。');
     } catch (err) {
         if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+        document.documentElement.classList.remove('task-cursor-hidden');
         experimentPhase = 'instructions';
         window.CLTInstructionDisplay.render(switchScreen);
         error.textContent = '实验未开始：' + err.message + ' 请用 Chrome 或 Edge 允许锁定后，再按 SPACE 开始。';
@@ -716,7 +718,6 @@ let cursorActive = false;
 let cursorSkipNextMove = false;
 let cursorStartX = 0, cursorStartY = 0;
 let cursorTravelPx = 0;
-let lastClientX = null, lastClientY = null;
 let pointerLocked = false;
 let probeSnapshot = null;
 let clickedItemIndexCircle = -1;
@@ -1972,25 +1973,23 @@ function resetVirtualCursor() {
     virtualCursor.x = canvas.width / 2;
     virtualCursor.y = canvas.height / 2;
     cursorStartX = virtualCursor.x; cursorStartY = virtualCursor.y;
-    cursorTravelPx = 0; lastClientX = null; lastClientY = null;
+    cursorTravelPx = 0;
     cursorSkipNextMove = false; cursorActive = true;
     canvas.style.cursor = 'none';
 }
 
 function hideVirtualCursor() {
     cursorActive = false; probeSnapshot = null;
-    canvas.style.cursor = 'default';
+    // 保持任务阶段真实光标隐藏；正式/休息/保存画面均不展示系统指针。
+    canvas.style.cursor = 'none';
 }
 
 window.addEventListener('mousemove', (e) => {
     if (!cursorActive) return;
-    let dx = 0, dy = 0;
-    if (pointerLocked && typeof e.movementX === 'number' && typeof e.movementY === 'number') {
-        dx = e.movementX; dy = e.movementY;
-    } else if (lastClientX !== null && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
-        dx = e.clientX - lastClientX; dy = e.clientY - lastClientY;
-    }
-    lastClientX = e.clientX; lastClientY = e.clientY;
+    // 实验期间强制指针锁定，只使用无限边界的相对位移；不读取系统光标的绝对位置。
+    if (!pointerLocked || typeof e.movementX !== 'number' || typeof e.movementY !== 'number') return;
+    const dx = e.movementX;
+    const dy = e.movementY;
     if (cursorSkipNextMove) { cursorSkipNextMove = false; return; }
     if (dx === 0 && dy === 0) return;
     const rect = canvas.getBoundingClientRect();
@@ -2039,8 +2038,6 @@ function interruptSession(reason) {
 document.addEventListener('pointerlockchange', () => {
     const wasLocked = pointerLocked;
     pointerLocked = document.pointerLockElement === canvas;
-    lastClientX = null;
-    lastClientY = null;
     if (wasLocked && !pointerLocked) interruptSession('pointer_lock_lost');
 });
 

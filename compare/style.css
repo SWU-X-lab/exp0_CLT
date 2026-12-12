@@ -29,6 +29,12 @@ body {
     user-select: none;
 }
 
+/* 实验启动后隐藏系统鼠标；所有可见位置反馈仅由 canvas 自绘光标提供。 */
+html.task-cursor-hidden,
+html.task-cursor-hidden * {
+    cursor: none !important;
+}
+
 /* 屏幕切换 */
 .screen {
     position: absolute;
