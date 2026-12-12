@@ -36,7 +36,11 @@ def prepare(page, url, group, debug):
         assert number.startswith(group)
         assert page.evaluate("document.getElementById('subjectID').readOnly")
         # After locking, simulate a manual edit and verify it is ignored.
-        page.evaluate("document.getElementById('subjectID').value = 'invali'")
+        page.evaluate("""() => {
+            const el = document.getElementById('subjectID');
+            el.value = 'invali';
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        }""")
         assert page.input_value('#subjectID') == number
     page.keyboard.press('Space')
     return number
@@ -99,8 +103,8 @@ def pass_rest(page, pathname, phase, duration, debug):
         if phase:
             assert page.evaluate('experimentPhase') == phase
         if '/between-rest.html' in before:
-            page.evaluate('CDTMergedRest.reset()')
-            page.evaluate(f'CDTMergedRest.fastForward({duration})')
+            page.evaluate("() => ((window.CLTMergedRest || window.CDTMergedRest) && window.CLTMergedRest.reset())")
+            page.evaluate("(seconds) => { const rest = window.CLTMergedRest || window.CDTMergedRest; if (!rest) return; for (let i = 0; i < seconds && rest.currentRest.timeLeft > 0; i++) rest.fastForward(1); }", duration)
         else:
             page.clock.run_for(duration * 1000 + 100)
         assert page.url == before
@@ -155,7 +159,9 @@ def run_complete(browser, url, group, debug):
     page = context.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
     number = prepare(page, url, group, debug)
-    order = ('traditional','compare') if group == 'T' else ('compare','traditional')
+    page.wait_for_function("window.CLTInstructionDisplay && typeof experimentPhase !== 'undefined' && experimentPhase === 'instructions'")
+    session = state(page)
+    order = tuple(session['order'])
     size = 8 if debug else 20
     for index, path in enumerate(order):
         start(page, path, number, debug)

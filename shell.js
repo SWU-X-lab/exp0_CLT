@@ -23,7 +23,8 @@
         if (subject.value !== debugCode) subject.value = formalID();
         const mode = group === 1 ? 'T 组：先做 traditional，再做 compare。'
             : group === 2 ? 'C 组：先做 compare，再做 traditional。' : '请选择主试分配的组别。';
-        byId('shell-order-hint').textContent = mode + ' 两任务间休息 30 秒，最后合并下载一个 Excel。';
+        const hint = byId('shell-order-hint');
+        if (hint) hint.textContent = mode + ' 两任务间休息 30 秒，最后合并下载一个 Excel。';
     }
     function start() {
         if (starting || M.jatosMode() && (!M.jatosBridge() || M.readSession())) return;
@@ -52,14 +53,14 @@
         if (!M.jatosMode()) return false;
         if (!M.jatosBridge()) {
             byId('setup-form').classList.add('hidden');
-            byId('shell-order-hint').classList.add('hidden');
+            byId('shell-order-hint')?.classList.add('hidden');
             byId('setup-status').textContent = '无法找到有效 JATOS 会话。请从研究运行链接重新打开，不要直接访问任务页面。';
             return true;
         }
         const s = M.readSession();
         if (!s) return false;
         byId('setup-form').classList.add('hidden');
-        byId('shell-order-hint').classList.add('hidden');
+        byId('shell-order-hint')?.classList.add('hidden');
         byId('jatos-resume').classList.remove('hidden');
         byId('jatos-resume-info').textContent = '已找到本次实验（' + s.subjectID +
             '）。已完成的任务保留；未完成的任务从该任务指导语重新开始。';
