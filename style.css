@@ -384,6 +384,8 @@ body {
 #final-accuracy-phase.match-break {
     background-color: #ffffff !important;
     font-family: 'Microsoft YaHei', 'SimHei', 'PingFang SC', sans-serif;
+    font-size: 20px;
+    color: #000000;
     flex-direction: column;
 }
 
